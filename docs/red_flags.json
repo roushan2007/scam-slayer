@@ -33,7 +33,6 @@
     "keywords": [
       "case number",
       "fir",
-      "warrant",
       "aadhaar",
       "parcel",
       "money laundering",
@@ -65,7 +64,8 @@
       "police team",
       "freeze your account",
       "jail",
-      "arrested today"
+      "arrested today",
+      "arrest warrant"
     ],
     "explanation": "Fake countdowns and threats of immediate jail or frozen accounts push victims to obey without verifying."
   },
@@ -80,7 +80,11 @@
       "security deposit",
       "clearance",
       "fine",
-      "pay"
+      "pay",
+      "verification account",
+      "cbi verification account",
+      "49,000",
+      "₹49,000"
     ],
     "explanation": "Government and law enforcement agencies never ask citizens to transfer money via UPI to clear a case."
   },
