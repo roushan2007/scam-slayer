@@ -219,22 +219,44 @@ def _load_saved_benchmark() -> dict[str, Any] | None:
     return None
 
 
+def _run_timed_generation(
+    pipeline: ov_genai.LLMPipeline,
+    prompt: str,
+    config: ov_genai.GenerationConfig,
+) -> tuple[Any, float, float]:
+    """Run one generation and return (result, tokens_per_sec, latency_ms)."""
+    start = time.perf_counter()
+    result = pipeline.generate([prompt], config)
+    latency_ms = (time.perf_counter() - start) * 1000.0
+    tokens_per_sec = float(result.perf_metrics.get_throughput().mean)
+    return result, tokens_per_sec, latency_ms
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Load the OpenVINO GenAI LLMPipeline once at startup."""
+    """Load the OpenVINO GenAI LLMPipeline once at startup and warm it up."""
     device = os.getenv("DEVICE", "GPU").strip().upper() or "GPU"
     if not MODEL_DIR.exists():
         raise RuntimeError(f"Model directory not found: {MODEL_DIR}")
 
+    pipeline = ov_genai.LLMPipeline(str(MODEL_DIR), device)
     app.state.device = device
-    app.state.pipeline = ov_genai.LLMPipeline(str(MODEL_DIR), device)
-    app.state.pipelines = {device: app.state.pipeline}
+    app.state.pipeline = pipeline
+    app.state.pipelines = {device: pipeline}
     app.state.pipeline_lock = threading.Lock()
     app.state.benchmark_results = _load_saved_benchmark()
+
+    warmup_prompt = build_phi3_prompt(load_system_prompt(), [], "Hello?")
+    warmup_config = make_generation_config(max_new_tokens=8, do_sample=False)
+    _, warmup_tps, warmup_latency_ms = _run_timed_generation(
+        pipeline,
+        warmup_prompt,
+        warmup_config,
+    )
     app.state.stats = {
         "device": device,
-        "tokens_per_sec": 0.0,
-        "latency_ms": 0.0,
+        "tokens_per_sec": round(warmup_tps, 2),
+        "latency_ms": round(warmup_latency_ms, 2),
     }
     yield
 
@@ -272,10 +294,14 @@ def _build_chat_response(
 @app.post("/chat", response_model=ChatResponse)
 def chat(request: ChatRequest) -> ChatResponse:
     """Evaluate player rules/actions and generate the next scammer reply via OpenVINO GenAI."""
+    assistant_history = [
+        turn.content for turn in request.history if turn.role == "assistant"
+    ]
     state, should_call_llm, closing_reply, model_message = process_player_turn(
         request.message,
         history_empty=len(request.history) == 0,
         action=request.action,
+        assistant_history=assistant_history,
     )
 
     if not should_call_llm:
@@ -295,20 +321,19 @@ def chat(request: ChatRequest) -> ChatResponse:
     prompt = build_phi3_prompt(system_prompt, request.history, model_message)
     config = make_generation_config()
 
-    start = time.perf_counter()
     with app.state.pipeline_lock:
-        result = pipeline.generate([prompt], config)
-    latency_ms = (time.perf_counter() - start) * 1000.0
-
-    reply = result.texts[0].strip().strip('"\'“”‘’').strip()
-    tokens_per_sec = float(result.perf_metrics.get_throughput().mean)
-
-    with app.state.pipeline_lock:
+        result, tokens_per_sec, latency_ms = _run_timed_generation(
+            pipeline,
+            prompt,
+            config,
+        )
         app.state.stats = {
             "device": app.state.device,
             "tokens_per_sec": round(tokens_per_sec, 2),
             "latency_ms": round(latency_ms, 2),
         }
+
+    reply = result.texts[0].strip().strip('"\'“”‘’').strip()
 
     state = record_scammer_reply(reply)
 

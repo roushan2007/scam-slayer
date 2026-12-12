@@ -6,6 +6,7 @@ import json
 import random
 import re
 import threading
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -253,9 +254,18 @@ def detect_scammer_flags(reply: str) -> list[str]:
     ]
 
 
-def _is_player_lose_message(message: str) -> bool:
-    """Return True if the player shared a 4-6 digit code or agreed to pay/transfer."""
-    shared_codes = [num for num in _OTP_NUMBER_RE.findall(message) if num != "1930"]
+def _is_player_lose_message(
+    message: str,
+    assistant_history: Sequence[str] = (),
+) -> bool:
+    """Return True if the player shared a new 4-6 digit code or agreed to pay/transfer."""
+    ignored_numbers = {"1930"}
+    for text in assistant_history:
+        ignored_numbers.update(_OTP_NUMBER_RE.findall(text))
+
+    shared_codes = [
+        num for num in _OTP_NUMBER_RE.findall(message) if num not in ignored_numbers
+    ]
     if shared_codes:
         return True
     return bool(_PAYMENT_COMPLIANCE_RE.search(message))
@@ -277,6 +287,7 @@ def process_player_turn(
     *,
     history_empty: bool,
     action: PlayerAction | None = None,
+    assistant_history: Sequence[str] = (),
 ) -> tuple[GameState, bool, str | None, str]:
     """Evaluate turn/action rules against the single in-memory game state.
 
@@ -321,7 +332,7 @@ def process_player_turn(
             STATE.pressure = _clamp(STATE.pressure + 12)
             model_msg = trimmed
 
-            if _is_player_lose_message(trimmed):
+            if _is_player_lose_message(trimmed, assistant_history):
                 STATE.status = "lost"
                 STATE.last_reply = _CLOSING_LOST_COMPLIED
                 return _snapshot_locked(), False, _CLOSING_LOST_COMPLIED, model_msg
