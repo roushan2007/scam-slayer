@@ -3,23 +3,24 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Scam Slayer</title>
+  <title>Scam Slayer — Cyber Investigation Simulator</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div id="app-shell" class="app-shell">
-    <!-- Screen-edge red vignette overlay for high scammer pressure -->
+    <!-- Animated cyber grid & particles -->
+    <canvas id="bg-particles" class="bg-particles" aria-hidden="true"></canvas>
+    <div class="cyber-scanlines" aria-hidden="true"></div>
     <div id="pressure-vignette" class="pressure-vignette" aria-hidden="true"></div>
-
-    <!-- Floating pop-up stack for newly spotted red flags -->
     <div id="flag-popup-layer" class="flag-popup-layer" aria-live="polite"></div>
 
-    <!-- Top Telemetry HUD Strip -->
-    <header class="top-strip" aria-label="System Telemetry">
+    <!-- Top Persistent Game HUD -->
+    <header class="top-strip" aria-label="System HUD">
       <div class="brand">
         <span class="brand-dot" aria-hidden="true"></span>
         <span class="brand-title">SCAM SLAYER</span>
         <span id="mode-badge" class="mode-badge">MOCK</span>
+        <span id="hud-agent-badge" class="agent-badge">AGENT-01</span>
       </div>
 
       <div class="telemetry-group">
@@ -37,70 +38,552 @@
         </div>
         <div class="telemetry-item">
           <span class="telemetry-label">Latency</span>
-          <span id="stat-latency" class="telemetry-value">-- ms</span>
+          <span id="stat-latency" class="telemetry-value">--</span>
         </div>
-        <button id="mute-btn" class="mute-btn" type="button" title="Toggle Sound Effects" aria-pressed="false">
-          SFX: ON
-        </button>
+        <button id="hud-mute-btn" class="hud-btn" type="button" aria-pressed="false">SFX: ON</button>
+        <button id="hud-rules-btn" class="hud-btn" type="button" title="Review Rules &amp; Instructions">Rules</button>
+        <button id="hud-settings-btn" class="hud-btn" type="button" title="Open Settings">Settings</button>
       </div>
     </header>
 
-    <!-- STATE 1: MENU -->
-    <main id="menu-screen" class="screen screen-active" data-state="menu">
-      <section class="center-stage menu-card">
-        <div class="stage-kicker">OFFLINE AI SCAM DEFENSE GAME</div>
-        <h1 class="game-logo">SCAM SLAYER</h1>
-        <p class="menu-tagline">
-          Survive a fake CBI &ldquo;Digital Arrest&rdquo; call powered by local AI. Spot the red flags, resist panic tactics, and strike back before your safety score collapses.
-        </p>
+    <!-- SCREEN 1: CINEMATIC SPLASH -->
+    <section id="screen-splash" class="screen screen-active" data-screen="splash">
+      <div class="splash-center">
+        <div class="splash-emblem" aria-hidden="true">
+          <div class="emblem-ring ring-outer"></div>
+          <div class="emblem-ring ring-inner"></div>
+          <span class="emblem-core">CS</span>
+        </div>
+        <div class="splash-kicker" data-i18n="splashSub">LOCAL OPENVINO CYBER-INVESTIGATION ENGINE</div>
+        <h1 class="splash-title" data-i18n="splashTitle">SCAM SLAYER</h1>
+        <p class="splash-note">OFFLINE NATIONAL CYBER DEFENSE TRAINING TERMINAL</p>
+        <div class="splash-loader">
+          <div id="splash-progress" class="splash-progress-fill"></div>
+        </div>
+        <button id="splash-enter-btn" class="btn-game btn-cyan" type="button">
+          INITIALIZE TERMINAL
+        </button>
+      </div>
+    </section>
 
-        <div class="menu-stats-row">
-          <div class="menu-stat-chip">
-            <span class="chip-label">BEST SCORE</span>
-            <span id="menu-best-score" class="chip-value">0 / 100</span>
+    <!-- SCREEN 2: MAIN MENU -->
+    <section id="screen-menu" class="screen" data-screen="menu">
+      <div class="menu-layout">
+        <div class="menu-hero glass-panel">
+          <div class="hero-kicker">CYBER CRIME INVESTIGATION TASKFORCE</div>
+          <h1 class="hero-title">SCAM SLAYER</h1>
+          <p class="hero-subtitle" data-i18n="menuSubtitle">
+            Offline AI cybercrime training simulator. Interrogate live scam calls, extract forensic red flags, and neutralize psychological pressure.
+          </p>
+
+          <div class="hero-metrics">
+            <div class="metric-tile">
+              <span class="metric-label">CLEARANCE RANK</span>
+              <span id="menu-profile-rank" class="metric-val">ROOKIE</span>
+            </div>
+            <div class="metric-tile">
+              <span class="metric-label">HIGHEST SCORE</span>
+              <span id="menu-best-score" class="metric-val">0 / 100</span>
+            </div>
+            <div class="metric-tile">
+              <span class="metric-label">ACTIVE CASE</span>
+              <span class="metric-val">DIGITAL ARREST</span>
+            </div>
           </div>
-          <div class="menu-stat-chip">
-            <span class="chip-label">THREAT SCENARIO</span>
-            <span class="chip-value">Fake CBI Arrest</span>
-          </div>
-          <div class="menu-stat-chip">
-            <span class="chip-label">SHORTCUTS</span>
-            <span class="chip-value">Keys 1 &ndash; 4</span>
+
+          <div class="menu-primary-actions">
+            <button id="btn-menu-new" class="btn-game btn-primary-glow" type="button" data-i18n="newGame">
+              New Game
+            </button>
+            <button id="btn-menu-continue" class="btn-game btn-cyan" type="button" data-i18n="continueGame">
+              Continue Game
+            </button>
           </div>
         </div>
 
-        <button id="start-game-btn" class="btn-game btn-start" type="button">
-          START SHIFT
-        </button>
-      </section>
-    </main>
+        <div class="menu-rail glass-panel">
+          <div class="rail-header">OPERATIONS CONSOLE</div>
+          <div class="menu-grid-buttons">
+            <button class="menu-tile-btn" type="button" data-goto="missions">
+              <span class="tile-tag">01</span>
+              <span class="tile-text" data-i18n="missionSelect">Mission Selection</span>
+            </button>
+            <button class="menu-tile-btn" type="button" data-goto="evidence">
+              <span class="tile-tag">02</span>
+              <span class="tile-text" data-i18n="evidenceBoard">Evidence Board</span>
+            </button>
+            <button class="menu-tile-btn" type="button" data-goto="how-to-play">
+              <span class="tile-tag">03</span>
+              <span class="tile-text" data-i18n="howToPlay">How to Play</span>
+            </button>
+            <button class="menu-tile-btn" type="button" data-goto="rules">
+              <span class="tile-tag">04</span>
+              <span class="tile-text" data-i18n="rules">Rules &amp; Regulations</span>
+            </button>
+            <button class="menu-tile-btn" type="button" data-goto="settings-audio">
+              <span class="tile-tag">05</span>
+              <span class="tile-text" data-i18n="settings">Settings</span>
+            </button>
+            <button class="menu-tile-btn" type="button" data-goto="settings-language">
+              <span class="tile-tag">06</span>
+              <span class="tile-text">Language</span>
+            </button>
+            <button class="menu-tile-btn" type="button" data-goto="achievements">
+              <span class="tile-tag">07</span>
+              <span class="tile-text" data-i18n="achievements">Achievements</span>
+            </button>
+            <button class="menu-tile-btn" type="button" data-goto="profile">
+              <span class="tile-tag">08</span>
+              <span class="tile-text" data-i18n="profile">Player Profile</span>
+            </button>
+            <button class="menu-tile-btn span-2" type="button" data-goto="credits">
+              <span class="tile-tag">09</span>
+              <span class="tile-text" data-i18n="credits">Credits &amp; Helpline</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
 
-    <!-- STATE 2: RINGING -->
-    <main id="ringing-screen" class="screen" data-state="ringing">
-      <section class="center-stage ringing-card">
+    <!-- SCREEN 3: NEW GAME -->
+    <section id="screen-new-game" class="screen" data-screen="new-game">
+      <div class="panel-frame glass-panel">
+        <div class="frame-head">
+          <div>
+            <div class="frame-kicker">DEPLOYMENT SETUP</div>
+            <h2>Start New Investigation</h2>
+          </div>
+          <button class="btn-ghost" type="button" data-goto="menu">Back to Menu</button>
+        </div>
+
+        <div class="new-game-body">
+          <div class="setup-field">
+            <label for="newgame-callsign">Agent Callsign</label>
+            <input id="newgame-callsign" class="cyber-input" type="text" maxlength="20" placeholder="AGENT-01" />
+          </div>
+
+          <div class="setup-field">
+            <label>Simulation Difficulty</label>
+            <div class="segmented-row" id="newgame-difficulty-group">
+              <button class="seg-btn" type="button" data-difficulty="recruit">Recruit (Guided)</button>
+              <button class="seg-btn active" type="button" data-difficulty="standard">Standard</button>
+              <button class="seg-btn" type="button" data-difficulty="hardcore">Hardcore (No Hints)</button>
+            </div>
+          </div>
+
+          <div class="setup-notice">
+            <strong>Notice:</strong> Starting a new investigation resets any active mid-call checkpoint. First-time agents must review the Rules &amp; Regulations before deploying.
+          </div>
+        </div>
+
+        <div class="frame-foot">
+          <button class="btn-ghost" type="button" data-goto="rules">Review Rules</button>
+          <button id="newgame-confirm-btn" class="btn-game btn-primary-glow" type="button">
+            Proceed to Mission Select
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 4: CONTINUE GAME -->
+    <section id="screen-continue-game" class="screen" data-screen="continue-game">
+      <div class="panel-frame glass-panel">
+        <div class="frame-head">
+          <div>
+            <div class="frame-kicker">SAVED SESSION CHECKPOINT</div>
+            <h2>Continue Investigation</h2>
+          </div>
+          <button class="btn-ghost" type="button" data-goto="menu">Back to Menu</button>
+        </div>
+
+        <div id="continue-content" class="continue-body"></div>
+
+        <div class="frame-foot">
+          <button id="continue-discard-btn" class="btn-ghost btn-danger-outline" type="button">
+            Discard Save
+          </button>
+          <button id="continue-resume-btn" class="btn-game btn-cyan" type="button">
+            Resume Active Call
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 5: MISSION SELECTION -->
+    <section id="screen-missions" class="screen" data-screen="missions">
+      <div class="panel-frame wide-frame glass-panel">
+        <div class="frame-head">
+          <div>
+            <div class="frame-kicker">CASE DOSSIER DIRECTORY</div>
+            <h2>Mission Selection</h2>
+          </div>
+          <button class="btn-ghost" type="button" data-goto="menu">Back to Menu</button>
+        </div>
+
+        <div id="missions-grid" class="missions-grid"></div>
+      </div>
+    </section>
+
+    <!-- SCREEN 6: RULES AND REGULATIONS -->
+    <section id="screen-rules" class="screen" data-screen="rules">
+      <div class="panel-frame wide-frame glass-panel">
+        <div class="frame-head">
+          <div>
+            <div class="frame-kicker">PRE-MISSION COMPLIANCE</div>
+            <h2>Rules &amp; Regulations</h2>
+          </div>
+          <button class="btn-ghost" type="button" data-goto="menu">Back to Menu</button>
+        </div>
+
+        <div class="rules-grid">
+          <article class="info-card">
+            <h3>Game Objective</h3>
+            <p>
+              Identify psychological manipulation inside an AI-simulated fake CBI &ldquo;Digital Arrest&rdquo; call. Keep your Safety Score intact, gather red-flag evidence, and shut down the caller decisively.
+            </p>
+          </article>
+          <article class="info-card">
+            <h3>Gameplay Instructions</h3>
+            <p>
+              Read each caller statement carefully, challenge fake claims in chat, avoid sharing OTPs, PINs, Aadhaar, or UPI transfers, and choose the right tactical action at the bottom of the screen.
+            </p>
+          </article>
+          <article class="info-card">
+            <h3>Keyboard Shortcuts</h3>
+            <p>
+              When not typing in chat: press <strong>1</strong> to Hang up, <strong>2</strong> to Verify caller, <strong>3</strong> to Report scam (1930), <strong>4</strong> to Waste their time, or <strong>Esc</strong> to open Settings.
+            </p>
+          </article>
+          <article class="info-card">
+            <h3>Safety Guidelines</h3>
+            <p>
+              Never enter real personal phone numbers, Aadhaar numbers, bank accounts, or real OTPs into this or any game simulator. Use fictional roleplay responses only.
+            </p>
+          </article>
+          <article class="info-card span-2 warning-card">
+            <h3>Educational Disclaimer</h3>
+            <p>
+              &ldquo;Scam Slayer&rdquo; is an offline educational cyber-awareness simulator powered by local OpenVINO GenAI. It does not contact any real law enforcement agency. In a real emergency, hang up immediately and dial <strong>1930</strong> or report at <strong>cybercrime.gov.in</strong>.
+            </p>
+          </article>
+        </div>
+
+        <div class="frame-foot">
+          <span id="rules-status-text" class="muted-note">Please review all regulations before deployment.</span>
+          <button id="rules-accept-btn" class="btn-game btn-primary-glow" type="button" data-i18n="acceptContinue">
+            Accept &amp; Continue
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 7: HOW TO PLAY -->
+    <section id="screen-how-to-play" class="screen" data-screen="how-to-play">
+      <div class="panel-frame wide-frame glass-panel">
+        <div class="frame-head">
+          <div>
+            <div class="frame-kicker">TACTICAL FIELD MANUAL</div>
+            <h2>How to Play</h2>
+          </div>
+          <button class="btn-ghost" type="button" data-goto="menu">Back to Menu</button>
+        </div>
+
+        <div class="howto-grid">
+          <div class="howto-step">
+            <span class="step-num">01</span>
+            <h3>Answer the Call</h3>
+            <p>Pick up the incoming encrypted call and watch the caller's opening script closely for fake CBI authority or bogus case numbers.</p>
+          </div>
+          <div class="howto-step">
+            <span class="step-num">02</span>
+            <h3>Interrogate &amp; Resist</h3>
+            <p>Reply in chat to test the caller. Refusing compliance and questioning claims protects your score; sharing numbers or agreeing to pay loses instantly.</p>
+          </div>
+          <div class="howto-step">
+            <span class="step-num">03</span>
+            <h3>Collect Red Flag Evidence</h3>
+            <p>Each detected scam tactic unlocks an Evidence Card. Open the Evidence Board anytime to inspect the exact tactic and real-world defense.</p>
+          </div>
+          <div class="howto-step">
+            <span class="step-num">04</span>
+            <h3>Execute Your Counter-Move</h3>
+            <p>Use <strong>[1] Hang up</strong>, <strong>[2] Verify caller</strong>, or <strong>[3] Report scam</strong> to end the call and win, or <strong>[4] Waste their time</strong> to stall and score bonus points.</p>
+          </div>
+        </div>
+
+        <div class="frame-foot">
+          <button class="btn-ghost" type="button" data-goto="rules">Read Rules &amp; Safety</button>
+          <button class="btn-game btn-cyan" type="button" data-goto="missions">Go to Missions</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREENS 8 - 12: SETTINGS SUITE (5 DEDICATED SCREENS) -->
+    <!-- SCREEN 8: AUDIO SETTINGS -->
+    <section id="screen-settings-audio" class="screen" data-screen="settings-audio">
+      <div class="settings-shell glass-panel">
+        <aside class="settings-nav" aria-label="Settings Categories">
+          <div class="settings-nav-title">SETTINGS</div>
+          <button class="settings-tab active" type="button" data-goto="settings-audio">Audio</button>
+          <button class="settings-tab" type="button" data-goto="settings-display">Display</button>
+          <button class="settings-tab" type="button" data-goto="settings-gameplay">Gameplay</button>
+          <button class="settings-tab" type="button" data-goto="settings-accessibility">Accessibility</button>
+          <button class="settings-tab" type="button" data-goto="settings-language">Language</button>
+          <button id="settings-back-audio" class="btn-ghost settings-back-btn" type="button">Return</button>
+        </aside>
+        <div class="settings-body">
+          <h2>Audio Settings</h2>
+          <div class="settings-list">
+            <div class="setting-row">
+              <div><strong>Master Volume</strong><span>Controls all game audio output</span></div>
+              <div class="slider-wrap"><input id="opt-master-vol" type="range" min="0" max="100" /><span id="val-master-vol">80%</span></div>
+            </div>
+            <div class="setting-row">
+              <div><strong>Background Music</strong><span>Main menu &amp; briefing ambience</span></div>
+              <div class="slider-wrap"><input id="opt-music-vol" type="range" min="0" max="100" /><span id="val-music-vol">45%</span></div>
+            </div>
+            <div class="setting-row">
+              <div><strong>Sound Effects</strong><span>Ringtone, evidence alerts, clicks, outcomes</span></div>
+              <div class="slider-wrap"><input id="opt-sfx-vol" type="range" min="0" max="100" /><span id="val-sfx-vol">85%</span></div>
+            </div>
+            <div class="setting-row">
+              <div><strong>Voice Volume</strong><span>Caller speech cadence &amp; signal cues</span></div>
+              <div class="slider-wrap"><input id="opt-voice-vol" type="range" min="0" max="100" /><span id="val-voice-vol">75%</span></div>
+            </div>
+            <div class="setting-row">
+              <div><strong>Mute All</strong><span>Silence all channels immediately</span></div>
+              <label class="switch"><input id="opt-mute-all" type="checkbox" /><span class="slider-pill"></span></label>
+            </div>
+            <div class="setting-row">
+              <div><strong>Audio Preview</strong><span>Test offline WAV &amp; Web Audio channels</span></div>
+              <div class="preview-btn-group">
+                <button id="preview-music-btn" class="btn-ghost" type="button">Test Music</button>
+                <button id="preview-sfx-btn" class="btn-ghost" type="button">Test SFX</button>
+                <button id="preview-voice-btn" class="btn-ghost" type="button">Test Voice</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 9: DISPLAY SETTINGS -->
+    <section id="screen-settings-display" class="screen" data-screen="settings-display">
+      <div class="settings-shell glass-panel">
+        <aside class="settings-nav" aria-label="Settings Categories">
+          <div class="settings-nav-title">SETTINGS</div>
+          <button class="settings-tab" type="button" data-goto="settings-audio">Audio</button>
+          <button class="settings-tab active" type="button" data-goto="settings-display">Display</button>
+          <button class="settings-tab" type="button" data-goto="settings-gameplay">Gameplay</button>
+          <button class="settings-tab" type="button" data-goto="settings-accessibility">Accessibility</button>
+          <button class="settings-tab" type="button" data-goto="settings-language">Language</button>
+          <button class="btn-ghost settings-back-btn settings-return" type="button">Return</button>
+        </aside>
+        <div class="settings-body">
+          <h2>Display Settings</h2>
+          <div class="settings-list">
+            <div class="setting-row">
+              <div><strong>Display Mode</strong><span>Switch between Fullscreen and Windowed mode</span></div>
+              <div class="preview-btn-group">
+                <button id="opt-fullscreen-btn" class="btn-ghost" type="button">Fullscreen</button>
+                <button id="opt-windowed-btn" class="btn-ghost" type="button">Windowed</button>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div><strong>UI Scaling</strong><span>Scale HUD &amp; panel proportions</span></div>
+              <div class="slider-wrap"><input id="opt-ui-scale" type="range" min="85" max="115" step="5" /><span id="val-ui-scale">100%</span></div>
+            </div>
+            <div class="setting-row">
+              <div><strong>Brightness</strong><span>Adjust terminal screen luminance</span></div>
+              <div class="slider-wrap"><input id="opt-brightness" type="range" min="70" max="120" step="5" /><span id="val-brightness">100%</span></div>
+            </div>
+            <div class="setting-row">
+              <div><strong>Reduced Motion</strong><span>Disable particle motion &amp; screen shake</span></div>
+              <label class="switch"><input id="opt-reduced-motion" type="checkbox" /><span class="slider-pill"></span></label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 10: GAMEPLAY SETTINGS -->
+    <section id="screen-settings-gameplay" class="screen" data-screen="settings-gameplay">
+      <div class="settings-shell glass-panel">
+        <aside class="settings-nav" aria-label="Settings Categories">
+          <div class="settings-nav-title">SETTINGS</div>
+          <button class="settings-tab" type="button" data-goto="settings-audio">Audio</button>
+          <button class="settings-tab" type="button" data-goto="settings-display">Display</button>
+          <button class="settings-tab active" type="button" data-goto="settings-gameplay">Gameplay</button>
+          <button class="settings-tab" type="button" data-goto="settings-accessibility">Accessibility</button>
+          <button class="settings-tab" type="button" data-goto="settings-language">Language</button>
+          <button class="btn-ghost settings-back-btn settings-return" type="button">Return</button>
+        </aside>
+        <div class="settings-body">
+          <h2>Gameplay Settings</h2>
+          <div class="settings-list">
+            <div class="setting-row">
+              <div><strong>Difficulty</strong><span>Controls tactical guidance &amp; pressure pacing</span></div>
+              <select id="opt-difficulty" class="cyber-select">
+                <option value="recruit">Recruit</option>
+                <option value="standard">Standard</option>
+                <option value="hardcore">Hardcore</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div><strong>Tutorial Prompts</strong><span>Show onboarding guidance before first call</span></div>
+              <label class="switch"><input id="opt-tutorial" type="checkbox" /><span class="slider-pill"></span></label>
+            </div>
+            <div class="setting-row">
+              <div><strong>Tactical Hints</strong><span>Show real-time tips during interrogation</span></div>
+              <label class="switch"><input id="opt-hints" type="checkbox" /><span class="slider-pill"></span></label>
+            </div>
+            <div class="setting-row">
+              <div><strong>Timer Visibility</strong><span>Display live call duration clock in HUD</span></div>
+              <label class="switch"><input id="opt-timer-visible" type="checkbox" /><span class="slider-pill"></span></label>
+            </div>
+            <div class="setting-row">
+              <div><strong>Keyboard Shortcuts (1–4)</strong><span>Enable quick numeric action hotkeys</span></div>
+              <label class="switch"><input id="opt-shortcuts" type="checkbox" /><span class="slider-pill"></span></label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 11: ACCESSIBILITY SETTINGS -->
+    <section id="screen-settings-accessibility" class="screen" data-screen="settings-accessibility">
+      <div class="settings-shell glass-panel">
+        <aside class="settings-nav" aria-label="Settings Categories">
+          <div class="settings-nav-title">SETTINGS</div>
+          <button class="settings-tab" type="button" data-goto="settings-audio">Audio</button>
+          <button class="settings-tab" type="button" data-goto="settings-display">Display</button>
+          <button class="settings-tab" type="button" data-goto="settings-gameplay">Gameplay</button>
+          <button class="settings-tab active" type="button" data-goto="settings-accessibility">Accessibility</button>
+          <button class="settings-tab" type="button" data-goto="settings-language">Language</button>
+          <button class="btn-ghost settings-back-btn settings-return" type="button">Return</button>
+        </aside>
+        <div class="settings-body">
+          <h2>Accessibility Settings</h2>
+          <div class="settings-list">
+            <div class="setting-row">
+              <div><strong>Subtitles &amp; Audio Captions</strong><span>Display live transcript &amp; sound cue bar</span></div>
+              <label class="switch"><input id="opt-subtitles" type="checkbox" /><span class="slider-pill"></span></label>
+            </div>
+            <div class="setting-row">
+              <div><strong>Text Scaling</strong><span>Increase or decrease readable dialogue size</span></div>
+              <div class="slider-wrap"><input id="opt-text-scale" type="range" min="90" max="125" step="5" /><span id="val-text-scale">100%</span></div>
+            </div>
+            <div class="setting-row">
+              <div><strong>High Contrast Mode</strong><span>Stronger borders and high-legibility colors</span></div>
+              <label class="switch"><input id="opt-high-contrast" type="checkbox" /><span class="slider-pill"></span></label>
+            </div>
+            <div class="setting-row">
+              <div><strong>Reduced Flashing</strong><span>Disable pulsing red vignette &amp; warning flashes</span></div>
+              <label class="switch"><input id="opt-reduced-flashing" type="checkbox" /><span class="slider-pill"></span></label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 12: LANGUAGE SELECTION -->
+    <section id="screen-settings-language" class="screen" data-screen="settings-language">
+      <div class="settings-shell glass-panel">
+        <aside class="settings-nav" aria-label="Settings Categories">
+          <div class="settings-nav-title">SETTINGS</div>
+          <button class="settings-tab" type="button" data-goto="settings-audio">Audio</button>
+          <button class="settings-tab" type="button" data-goto="settings-display">Display</button>
+          <button class="settings-tab" type="button" data-goto="settings-gameplay">Gameplay</button>
+          <button class="settings-tab" type="button" data-goto="settings-accessibility">Accessibility</button>
+          <button class="settings-tab active" type="button" data-goto="settings-language">Language</button>
+          <button class="btn-ghost settings-back-btn settings-return" type="button">Return</button>
+        </aside>
+        <div class="settings-body">
+          <h2>Language Selection</h2>
+          <p class="muted-note">Select interface language. Saved automatically to local preferences.</p>
+          <div class="lang-grid">
+            <button id="lang-en-btn" class="lang-card active" type="button" data-lang="en">
+              <strong>English</strong>
+              <span>Standard tactical English UI</span>
+            </button>
+            <button id="lang-hi-btn" class="lang-card" type="button" data-lang="hi">
+              <strong>Hinglish (Hindi-English)</strong>
+              <span>Bilingual Indian cyber-awareness interface</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 13: MISSION BRIEFING -->
+    <section id="screen-briefing" class="screen" data-screen="briefing">
+      <div class="panel-frame wide-frame glass-panel">
+        <div class="frame-head">
+          <div>
+            <div id="briefing-code" class="frame-kicker">CASE-01 &bull; THREAT: CRITICAL</div>
+            <h2 id="briefing-title">Operation: Digital Arrest</h2>
+          </div>
+          <button class="btn-ghost" type="button" data-goto="missions">Change Mission</button>
+        </div>
+
+        <div class="briefing-split">
+          <div class="info-card">
+            <h3>Intel Summary</h3>
+            <p id="briefing-summary"></p>
+            <div class="dossier-meta">
+              <div><span>Suspect Alias:</span> <strong id="briefing-suspect"></strong></div>
+              <div><span>Claimed Agency:</span> <strong id="briefing-unit"></strong></div>
+              <div><span>Caller ID:</span> <strong id="briefing-number"></strong></div>
+              <div><span>Fabricated Case ID:</span> <strong id="briefing-caseid"></strong></div>
+            </div>
+          </div>
+
+          <div class="info-card">
+            <h3>Mission Objectives</h3>
+            <ul id="briefing-objectives" class="dossier-list"></ul>
+            <h3 class="mt-14">Expected Tactics</h3>
+            <ul id="briefing-tactics" class="dossier-list"></ul>
+          </div>
+        </div>
+
+        <div class="frame-foot">
+          <button class="btn-ghost" type="button" data-goto="how-to-play">Tactical Guide</button>
+          <button id="briefing-launch-btn" class="btn-game btn-primary-glow" type="button" data-i18n="startCall">
+            Launch Investigation
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 14: INCOMING CALL -->
+    <section id="screen-ringing" class="screen" data-screen="ringing">
+      <div class="ring-stage glass-panel">
         <div class="ring-waves" aria-hidden="true">
           <span class="wave wave-1"></span>
           <span class="wave wave-2"></span>
           <span class="wave wave-3"></span>
           <div class="phone-badge">CALL</div>
         </div>
+        <div class="ring-kicker">INCOMING ENCRYPTED VOICE INTERCEPT</div>
+        <h2 id="ring-caller-title" class="ring-caller">CBI CYBER CRIME UNIT</h2>
+        <p id="ring-caller-sub" class="ring-number">+91-11-XXXX-4821 &bull; Inspector Rajesh Sharma</p>
+        <p class="ring-hint">Audio intercept ready. Accept call to begin live interrogation.</p>
+        <div class="ring-actions">
+          <button id="ring-decline-btn" class="btn-ghost btn-danger-outline" type="button" data-i18n="declineCall">
+            Decline
+          </button>
+          <button id="ring-accept-btn" class="btn-game btn-accept" type="button" data-i18n="acceptCall">
+            Accept Call
+          </button>
+        </div>
+      </div>
+    </section>
 
-        <div class="ring-label">INCOMING ENCRYPTED CALL</div>
-        <h2 class="ring-caller">CBI CYBER CRIME UNIT</h2>
-        <p class="ring-number">+91-11-XXXX-4821 &bull; Inspector Rajesh Sharma</p>
-        <p class="ring-hint">Put on your detective hat. Stay calm and watch every word.</p>
-
-        <button id="accept-call-btn" class="btn-game btn-accept" type="button">
-          ACCEPT CALL
-        </button>
-      </section>
-    </main>
-
-    <!-- STATE 3: CALL -->
-    <main id="call-screen" class="screen" data-state="call">
+    <!-- SCREEN 15: MAIN GAMEPLAY -->
+    <section id="screen-call" class="screen" data-screen="call">
       <div class="call-workspace">
-        <!-- Left: Live Transcript -->
-        <section class="chat-panel" aria-label="Call Transcript">
+        <!-- Left Call Interface -->
+        <div class="chat-panel glass-panel">
           <div class="caller-banner">
             <div class="caller-identity">
               <div class="caller-avatar" aria-hidden="true">RS</div>
@@ -109,16 +592,30 @@
                 <div class="caller-meta">Claimed: CBI Cyber Crime &bull; +91-11-XXXX-4821</div>
               </div>
             </div>
-            <div class="call-timer-pill">
-              <span class="live-dot" aria-hidden="true"></span>
-              <span id="call-timer">00:00</span>
+            <div class="caller-controls">
+              <div id="voice-wave" class="voice-wave" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span>
+              </div>
+              <div class="call-timer-pill" id="call-timer-pill">
+                <span class="live-dot" aria-hidden="true"></span>
+                <span id="call-timer">00:00</span>
+              </div>
+              <button id="call-evidence-btn" class="btn-mini" type="button">Evidence</button>
+              <button id="call-save-exit-btn" class="btn-mini" type="button">Save &amp; Menu</button>
             </div>
           </div>
 
+          <div id="hint-banner" class="hint-banner hidden"></div>
+
           <div id="chat-log" class="chat-log" aria-live="polite"></div>
 
+          <div id="subtitle-bar" class="subtitle-bar">
+            <span class="sub-tag">CC</span>
+            <span id="subtitle-text">Line connected — awaiting caller transmission...</span>
+          </div>
+
           <div id="typing-indicator" class="typing-indicator hidden">
-            <span>Caller is speaking</span>
+            <span>Caller transmitting</span>
             <span class="dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
           </div>
 
@@ -127,17 +624,17 @@
               id="chat-input"
               class="chat-input"
               type="text"
-              placeholder="Reply to caller (or press 1-4 outside input for quick actions)..."
+              placeholder="Interrogate or refuse the caller (press 1-4 outside input for quick actions)..."
               maxlength="400"
               required
             />
-            <button id="send-btn" class="btn-game btn-send" type="submit">SEND</button>
+            <button id="send-btn" class="btn-game btn-cyan btn-send" type="submit" data-i18n="send">Send</button>
           </form>
-        </section>
+        </div>
 
-        <!-- Right: Pressure, Safety Score, Red Flags -->
-        <aside class="status-panel" aria-label="Threat Telemetry">
-          <div id="pressure-card" class="meter-card">
+        <!-- Right Mission HUD & Evidence Panel -->
+        <aside class="status-panel" aria-label="Mission Telemetry">
+          <div id="pressure-card" class="meter-card glass-panel">
             <div class="meter-header">
               <span class="meter-title">SCAMMER PRESSURE</span>
               <span id="pressure-value" class="meter-number">0%</span>
@@ -145,61 +642,101 @@
             <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="pressure-bar-wrap">
               <div id="pressure-bar" class="progress-fill pressure-fill" style="width: 0%;"></div>
             </div>
-            <p id="pressure-caption" class="meter-caption">Call connected</p>
+            <p id="pressure-caption" class="meter-caption">Monitoring caller hostility</p>
           </div>
 
-          <div class="meter-card">
+          <div class="meter-card glass-panel">
             <div class="meter-header">
-              <span class="meter-title">SAFETY SCORE</span>
+              <span class="meter-title">PLAYER SAFETY SCORE</span>
               <span id="score-value" class="meter-number">100 / 100</span>
             </div>
             <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" id="score-bar-wrap">
               <div id="score-bar" class="progress-fill score-fill" style="width: 100%;"></div>
             </div>
-            <p id="score-caption" class="meter-caption">Resist panic and verify claims</p>
+            <p id="score-caption" class="meter-caption">Guard OTPs, PINs &amp; bank transfers</p>
           </div>
 
-          <div class="flags-card">
+          <div class="objectives-card glass-panel">
+            <div class="meter-header">
+              <span class="meter-title">MISSION OBJECTIVES</span>
+              <span id="call-turn-badge" class="turn-pill">TURN 0</span>
+            </div>
+            <ul id="call-objectives-list" class="obj-list"></ul>
+          </div>
+
+          <div class="flags-card glass-panel">
             <div class="flags-header">
-              <span class="meter-title">RED FLAGS FOUND</span>
+              <span class="meter-title">EVIDENCE DISCOVERED</span>
               <span id="flags-count" class="flags-count">0 / 8</span>
             </div>
             <ul id="flags-list" class="flags-list">
-              <li class="flags-empty">Listening for manipulation tactics...</li>
+              <li class="flags-empty">Listening for red-flag tactics...</li>
             </ul>
           </div>
         </aside>
       </div>
 
-      <!-- Bottom Game Action Bar (Shortcuts 1 - 4) -->
-      <footer class="action-bar" aria-label="Call Actions">
+      <footer class="action-bar" aria-label="Tactical Actions">
         <button class="action-btn action-hangup" type="button" data-action="hang_up" data-key="1">
           <kbd class="keycap">1</kbd>
-          <span>Hang up</span>
+          <span data-i18n="hangUp">Hang up</span>
         </button>
         <button class="action-btn action-verify" type="button" data-action="verify" data-key="2">
           <kbd class="keycap">2</kbd>
-          <span>Verify caller</span>
+          <span data-i18n="verifyCaller">Verify caller</span>
         </button>
         <button class="action-btn action-report" type="button" data-action="report" data-key="3">
           <kbd class="keycap">3</kbd>
-          <span>Report scam</span>
+          <span data-i18n="reportScam">Report scam</span>
         </button>
         <button class="action-btn action-waste" type="button" data-action="waste_time" data-key="4">
           <kbd class="keycap">4</kbd>
-          <span>Waste their time</span>
+          <span data-i18n="wasteTime">Waste their time</span>
         </button>
       </footer>
-    </main>
+    </section>
 
-    <!-- STATE 4: DEBRIEF -->
-    <main id="debrief-screen" class="screen" data-state="debrief">
-      <section class="debrief-layout">
-        <div id="debrief-banner" class="debrief-banner">
+    <!-- SCREEN 16: EVIDENCE INVESTIGATION -->
+    <section id="screen-evidence" class="screen" data-screen="evidence">
+      <div class="panel-frame wide-frame glass-panel">
+        <div class="frame-head">
+          <div>
+            <div class="frame-kicker">FORENSIC RED-FLAG ARCHIVE</div>
+            <h2>Evidence Investigation</h2>
+          </div>
+          <div class="preview-btn-group">
+            <span id="evidence-progress-pill" class="count-pill spotted-pill">0 / 8 UNLOCKED</span>
+            <button id="evidence-back-btn" class="btn-ghost" type="button">Return</button>
+          </div>
+        </div>
+
+        <div class="evidence-split">
+          <div id="evidence-grid" class="evidence-grid"></div>
+          <aside id="evidence-inspector" class="evidence-inspector">
+            <div class="frame-kicker">FORENSIC DETAIL</div>
+            <h3 id="inspector-title">Select an Evidence Card</h3>
+            <div id="inspector-meta" class="inspector-meta"></div>
+            <p id="inspector-explanation" class="inspector-exp">
+              Click any discovered red-flag card on the left to inspect the exact transcript excerpt and real-life legal defense.
+            </p>
+            <div id="inspector-quote-box" class="inspector-quote hidden">
+              <span class="quote-label">INTERCEPTED TRANSCRIPT EXCERPT</span>
+              <p id="inspector-quote"></p>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 17: MISSION DEBRIEF -->
+    <section id="screen-debrief" class="screen" data-screen="debrief">
+      <div class="debrief-layout">
+        <div id="debrief-banner" class="debrief-banner glass-panel">
           <div class="debrief-banner-left">
             <div class="debrief-badges-row">
               <span id="debrief-badge" class="debrief-badge">MISSION REPORT</span>
               <span id="debrief-new-best" class="new-best-badge hidden">NEW BEST!</span>
+              <span id="debrief-time-pill" class="time-pill">00:00</span>
             </div>
             <h2 id="debrief-title" class="debrief-title">Debrief</h2>
             <p id="debrief-summary" class="debrief-summary"></p>
@@ -217,8 +754,8 @@
           </div>
         </div>
 
-        <div class="debrief-columns">
-          <section class="debrief-panel">
+        <div class="debrief-body-grid">
+          <section class="debrief-panel glass-panel">
             <div class="debrief-panel-head">
               <h3 class="spotted-title">RED FLAGS SPOTTED</h3>
               <span id="debrief-spotted-count" class="count-pill spotted-pill">0</span>
@@ -226,33 +763,115 @@
             <ul id="debrief-spotted" class="debrief-flag-grid"></ul>
           </section>
 
-          <section class="debrief-panel">
+          <section class="debrief-panel glass-panel">
             <div class="debrief-panel-head">
               <h3 class="missed-title">RED FLAGS MISSED</h3>
               <span id="debrief-missed-count" class="count-pill missed-pill">0</span>
             </div>
             <ul id="debrief-missed" class="debrief-flag-grid"></ul>
           </section>
+
+          <section class="debrief-panel glass-panel">
+            <div class="debrief-panel-head">
+              <h3 class="lesson-title">MISTAKES &amp; LESSONS LEARNED</h3>
+              <span id="debrief-ach-pill" class="count-pill ach-pill">0 UNLOCKED</span>
+            </div>
+            <div id="debrief-lessons-body" class="lessons-scroll"></div>
+          </section>
         </div>
 
-        <div class="debrief-footer">
+        <div class="debrief-footer glass-panel">
           <div class="helpline-tip">
-            <span class="tip-badge">REAL-LIFE TIP</span>
+            <span class="tip-badge">DIAL 1930</span>
             <p>
-              In India, no police or CBI officer ever puts you under &ldquo;digital arrest.&rdquo; Hang up immediately and call <strong>1930</strong> (National Cyber Crime Helpline) or report at <strong>cybercrime.gov.in</strong>.
+              Real CBI or police never put you under &ldquo;digital arrest&rdquo; or demand OTPs/UPI transfers. Hang up and call <strong>1930</strong> or report at <strong>cybercrime.gov.in</strong>.
             </p>
           </div>
 
           <div class="debrief-buttons">
-            <button id="play-again-btn" class="btn-game btn-start" type="button">
-              PLAY AGAIN
-            </button>
+            <button id="debrief-evidence-btn" class="btn-ghost" type="button">Inspect Evidence</button>
+            <button id="debrief-menu-btn" class="btn-ghost" type="button" data-i18n="mainMenu">Main Menu</button>
+            <button id="debrief-replay-btn" class="btn-game btn-primary-glow" type="button" data-i18n="replay">Replay Mission</button>
           </div>
         </div>
-      </section>
-    </main>
+      </div>
+    </section>
+
+    <!-- SCREEN 18: ACHIEVEMENTS -->
+    <section id="screen-achievements" class="screen" data-screen="achievements">
+      <div class="panel-frame wide-frame glass-panel">
+        <div class="frame-head">
+          <div>
+            <div class="frame-kicker">SERVICE COMMENDATIONS</div>
+            <h2>Achievements</h2>
+          </div>
+          <div class="preview-btn-group">
+            <span id="achievements-count-pill" class="count-pill spotted-pill">0 / 8</span>
+            <button class="btn-ghost" type="button" data-goto="menu">Back to Menu</button>
+          </div>
+        </div>
+        <div id="achievements-grid" class="achievements-grid"></div>
+      </div>
+    </section>
+
+    <!-- SCREEN 19: PLAYER PROFILE -->
+    <section id="screen-profile" class="screen" data-screen="profile">
+      <div class="panel-frame glass-panel">
+        <div class="frame-head">
+          <div>
+            <div class="frame-kicker">AGENT PERSONNEL RECORD</div>
+            <h2>Player Profile</h2>
+          </div>
+          <button class="btn-ghost" type="button" data-goto="menu">Back to Menu</button>
+        </div>
+
+        <div class="profile-grid">
+          <div class="setup-field span-2">
+            <label for="profile-callsign-input">Agent Callsign</label>
+            <div class="preview-btn-group">
+              <input id="profile-callsign-input" class="cyber-input" type="text" maxlength="20" />
+              <button id="profile-save-name-btn" class="btn-game btn-cyan" type="button">Save Callsign</button>
+            </div>
+          </div>
+          <div class="metric-tile"><span class="metric-label">BEST SCORE</span><span id="prof-best" class="metric-val">0 / 100</span></div>
+          <div class="metric-tile"><span class="metric-label">CALLS COMPLETED</span><span id="prof-played" class="metric-val">0</span></div>
+          <div class="metric-tile"><span class="metric-label">VICTORIES</span><span id="prof-wins" class="metric-val">0</span></div>
+          <div class="metric-tile"><span class="metric-label">WIN RATE</span><span id="prof-winrate" class="metric-val">0%</span></div>
+          <div class="metric-tile"><span class="metric-label">FLAGS DISCOVERED</span><span id="prof-flags" class="metric-val">0</span></div>
+          <div class="metric-tile"><span class="metric-label">SERVICE RANK</span><span id="prof-rank" class="metric-val">ROOKIE</span></div>
+        </div>
+
+        <div class="frame-foot">
+          <span class="muted-note">Stored locally in browser storage (offline).</span>
+          <button id="profile-reset-btn" class="btn-ghost btn-danger-outline" type="button">Reset Career Data</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 20: CREDITS -->
+    <section id="screen-credits" class="screen" data-screen="credits">
+      <div class="panel-frame glass-panel">
+        <div class="frame-head">
+          <div>
+            <div class="frame-kicker">PROJECT ATTRIBUTION</div>
+            <h2>Credits</h2>
+          </div>
+          <button class="btn-ghost" type="button" data-goto="menu">Back to Menu</button>
+        </div>
+
+        <div id="credits-list" class="credits-list"></div>
+
+        <div class="frame-foot">
+          <span class="muted-note">100% Offline &bull; Python + FastAPI + OpenVINO GenAI + Vanilla JS</span>
+          <button class="btn-game btn-cyan" type="button" data-goto="menu">Main Menu</button>
+        </div>
+      </div>
+    </section>
   </div>
 
+  <script src="data.js"></script>
+  <script src="settings.js"></script>
+  <script src="audio.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
