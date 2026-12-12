@@ -1,4 +1,4 @@
-const USE_MOCK = true;
+const USE_MOCK = false;
 
 // Red flag definitions mirrored from docs/red_flags.json for offline UI & debrief rendering.
 const RED_FLAGS = [
