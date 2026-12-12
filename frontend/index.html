@@ -3,82 +3,113 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Scam Slayer — Digital Arrest Defense Simulator</title>
+  <title>Scam Slayer</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Top Telemetry Strip -->
-    <header class="top-strip" aria-label="Inference Telemetry">
+  <div id="app-shell" class="app-shell">
+    <!-- Screen-edge red vignette overlay for high scammer pressure -->
+    <div id="pressure-vignette" class="pressure-vignette" aria-hidden="true"></div>
+
+    <!-- Floating pop-up stack for newly spotted red flags -->
+    <div id="flag-popup-layer" class="flag-popup-layer" aria-live="polite"></div>
+
+    <!-- Top Telemetry HUD Strip -->
+    <header class="top-strip" aria-label="System Telemetry">
       <div class="brand">
         <span class="brand-dot" aria-hidden="true"></span>
         <span class="brand-title">SCAM SLAYER</span>
-        <span id="mode-badge" class="mode-badge">LOCAL AI</span>
+        <span id="mode-badge" class="mode-badge">MOCK</span>
       </div>
 
       <div class="telemetry-group">
+        <div class="telemetry-item">
+          <span class="telemetry-label">Best</span>
+          <span id="hud-best-score" class="telemetry-value">0</span>
+        </div>
         <div class="telemetry-item">
           <span class="telemetry-label">Device</span>
           <span id="stat-device" class="telemetry-value">--</span>
         </div>
         <div class="telemetry-item">
-          <span class="telemetry-label">Tokens/sec</span>
+          <span class="telemetry-label">Tok/s</span>
           <span id="stat-tps" class="telemetry-value">--</span>
         </div>
         <div class="telemetry-item">
           <span class="telemetry-label">Latency</span>
           <span id="stat-latency" class="telemetry-value">-- ms</span>
         </div>
+        <button id="mute-btn" class="mute-btn" type="button" title="Toggle Sound Effects" aria-pressed="false">
+          SFX: ON
+        </button>
       </div>
     </header>
 
-    <!-- Start Screen -->
-    <main id="start-screen" class="screen screen-active">
-      <section class="start-card">
-        <div class="incoming-pill">
-          <span class="pulse-ring" aria-hidden="true"></span>
-          INCOMING VOICE CALL
-        </div>
-        <h1 class="start-title">Fake CBI &ldquo;Digital Arrest&rdquo; Call</h1>
-        <p class="start-subtitle">
-          An unknown caller claiming to be from <strong>CBI Cyber Crime</strong> says your Aadhaar is linked to a criminal case. Spot their manipulation tactics before they pressure you into paying or sharing your OTP.
+    <!-- STATE 1: MENU -->
+    <main id="menu-screen" class="screen screen-active" data-state="menu">
+      <section class="center-stage menu-card">
+        <div class="stage-kicker">OFFLINE AI SCAM DEFENSE GAME</div>
+        <h1 class="game-logo">SCAM SLAYER</h1>
+        <p class="menu-tagline">
+          Survive a fake CBI &ldquo;Digital Arrest&rdquo; call powered by local AI. Spot the red flags, resist panic tactics, and strike back before your safety score collapses.
         </p>
 
-        <div class="briefing-grid">
-          <div class="briefing-card">
-            <h3>1. Listen &amp; Question</h3>
-            <p>Reply in chat to see how the caller reacts and watch for red flags in their story.</p>
+        <div class="menu-stats-row">
+          <div class="menu-stat-chip">
+            <span class="chip-label">BEST SCORE</span>
+            <span id="menu-best-score" class="chip-value">0 / 100</span>
           </div>
-          <div class="briefing-card">
-            <h3>2. Track Pressure &amp; Score</h3>
-            <p>Each turn raises scammer pressure. Keep your safety score high by refusing traps.</p>
+          <div class="menu-stat-chip">
+            <span class="chip-label">THREAT SCENARIO</span>
+            <span class="chip-value">Fake CBI Arrest</span>
           </div>
-          <div class="briefing-card">
-            <h3>3. Take Action</h3>
-            <p>Use the bottom controls to hang up, verify the caller, report the scam, or waste their time.</p>
+          <div class="menu-stat-chip">
+            <span class="chip-label">SHORTCUTS</span>
+            <span class="chip-value">Keys 1 &ndash; 4</span>
           </div>
         </div>
 
-        <button id="start-btn" class="btn-primary start-cta" type="button">
-          Answer Call
+        <button id="start-game-btn" class="btn-game btn-start" type="button">
+          START SHIFT
         </button>
       </section>
     </main>
 
-    <!-- Call Screen -->
-    <main id="call-screen" class="screen">
+    <!-- STATE 2: RINGING -->
+    <main id="ringing-screen" class="screen" data-state="ringing">
+      <section class="center-stage ringing-card">
+        <div class="ring-waves" aria-hidden="true">
+          <span class="wave wave-1"></span>
+          <span class="wave wave-2"></span>
+          <span class="wave wave-3"></span>
+          <div class="phone-badge">CALL</div>
+        </div>
+
+        <div class="ring-label">INCOMING ENCRYPTED CALL</div>
+        <h2 class="ring-caller">CBI CYBER CRIME UNIT</h2>
+        <p class="ring-number">+91-11-XXXX-4821 &bull; Inspector Rajesh Sharma</p>
+        <p class="ring-hint">Put on your detective hat. Stay calm and watch every word.</p>
+
+        <button id="accept-call-btn" class="btn-game btn-accept" type="button">
+          ACCEPT CALL
+        </button>
+      </section>
+    </main>
+
+    <!-- STATE 3: CALL -->
+    <main id="call-screen" class="screen" data-state="call">
       <div class="call-workspace">
-        <!-- Left Panel: Chat -->
+        <!-- Left: Live Transcript -->
         <section class="chat-panel" aria-label="Call Transcript">
           <div class="caller-banner">
             <div class="caller-identity">
               <div class="caller-avatar" aria-hidden="true">RS</div>
               <div>
                 <div class="caller-name">Inspector Rajesh Sharma</div>
-                <div class="caller-meta">Claimed: CBI Cyber Crime Unit &bull; +91-11-XXXX-4821</div>
+                <div class="caller-meta">Claimed: CBI Cyber Crime &bull; +91-11-XXXX-4821</div>
               </div>
             </div>
-            <div class="call-status">
+            <div class="call-timer-pill">
               <span class="live-dot" aria-hidden="true"></span>
               <span id="call-timer">00:00</span>
             </div>
@@ -87,7 +118,7 @@
           <div id="chat-log" class="chat-log" aria-live="polite"></div>
 
           <div id="typing-indicator" class="typing-indicator hidden">
-            <span>Inspector Sharma is speaking</span>
+            <span>Caller is speaking</span>
             <span class="dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
           </div>
 
@@ -96,114 +127,127 @@
               id="chat-input"
               class="chat-input"
               type="text"
-              placeholder="Type your response to the caller..."
+              placeholder="Reply to caller (or press 1-4 outside input for quick actions)..."
               maxlength="400"
               required
             />
-            <button id="send-btn" class="btn-primary" type="submit">Send</button>
+            <button id="send-btn" class="btn-game btn-send" type="submit">SEND</button>
           </form>
         </section>
 
-        <!-- Right Panel: Meters & Red Flags -->
-        <aside class="status-panel" aria-label="Threat and Safety Status">
-          <div class="meter-card">
+        <!-- Right: Pressure, Safety Score, Red Flags -->
+        <aside class="status-panel" aria-label="Threat Telemetry">
+          <div id="pressure-card" class="meter-card">
             <div class="meter-header">
-              <span class="meter-title">Scammer Pressure</span>
+              <span class="meter-title">SCAMMER PRESSURE</span>
               <span id="pressure-value" class="meter-number">0%</span>
             </div>
             <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="pressure-bar-wrap">
               <div id="pressure-bar" class="progress-fill pressure-fill" style="width: 0%;"></div>
             </div>
-            <p id="pressure-caption" class="meter-caption">Caller is initiating contact</p>
+            <p id="pressure-caption" class="meter-caption">Call connected</p>
           </div>
 
           <div class="meter-card">
             <div class="meter-header">
-              <span class="meter-title">Safety Score</span>
+              <span class="meter-title">SAFETY SCORE</span>
               <span id="score-value" class="meter-number">100 / 100</span>
             </div>
             <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" id="score-bar-wrap">
               <div id="score-bar" class="progress-fill score-fill" style="width: 100%;"></div>
             </div>
-            <p id="score-caption" class="meter-caption">Stay alert and protect your details</p>
+            <p id="score-caption" class="meter-caption">Resist panic and verify claims</p>
           </div>
 
           <div class="flags-card">
             <div class="flags-header">
-              <span class="meter-title">Red Flags Found</span>
+              <span class="meter-title">RED FLAGS FOUND</span>
               <span id="flags-count" class="flags-count">0 / 8</span>
             </div>
             <ul id="flags-list" class="flags-list">
-              <li class="flags-empty">No red flags detected yet.</li>
+              <li class="flags-empty">Listening for manipulation tactics...</li>
             </ul>
           </div>
         </aside>
       </div>
 
-      <!-- Bottom Action Bar -->
+      <!-- Bottom Game Action Bar (Shortcuts 1 - 4) -->
       <footer class="action-bar" aria-label="Call Actions">
-        <button class="action-btn action-hangup" type="button" data-action="hang_up">
-          Hang up
+        <button class="action-btn action-hangup" type="button" data-action="hang_up" data-key="1">
+          <kbd class="keycap">1</kbd>
+          <span>Hang up</span>
         </button>
-        <button class="action-btn action-verify" type="button" data-action="verify">
-          Verify caller
+        <button class="action-btn action-verify" type="button" data-action="verify" data-key="2">
+          <kbd class="keycap">2</kbd>
+          <span>Verify caller</span>
         </button>
-        <button class="action-btn action-report" type="button" data-action="report">
-          Report scam
+        <button class="action-btn action-report" type="button" data-action="report" data-key="3">
+          <kbd class="keycap">3</kbd>
+          <span>Report scam</span>
         </button>
-        <button class="action-btn action-waste" type="button" data-action="waste_time">
-          Waste their time
+        <button class="action-btn action-waste" type="button" data-action="waste_time" data-key="4">
+          <kbd class="keycap">4</kbd>
+          <span>Waste their time</span>
         </button>
       </footer>
     </main>
 
-    <!-- Debrief Screen -->
-    <main id="debrief-screen" class="screen">
-      <section class="debrief-container">
+    <!-- STATE 4: DEBRIEF -->
+    <main id="debrief-screen" class="screen" data-state="debrief">
+      <section class="debrief-layout">
         <div id="debrief-banner" class="debrief-banner">
-          <span id="debrief-badge" class="debrief-badge">CALL ENDED</span>
-          <h1 id="debrief-title" class="debrief-title">Debrief</h1>
-          <p id="debrief-summary" class="debrief-summary"></p>
-        </div>
+          <div class="debrief-banner-left">
+            <div class="debrief-badges-row">
+              <span id="debrief-badge" class="debrief-badge">MISSION REPORT</span>
+              <span id="debrief-new-best" class="new-best-badge hidden">NEW BEST!</span>
+            </div>
+            <h2 id="debrief-title" class="debrief-title">Debrief</h2>
+            <p id="debrief-summary" class="debrief-summary"></p>
+          </div>
 
-        <div class="debrief-stats">
-          <div class="debrief-stat-box">
-            <span class="stat-box-label">Final Safety Score</span>
-            <span id="debrief-score" class="stat-box-value">0 / 100</span>
-          </div>
-          <div class="debrief-stat-box">
-            <span class="stat-box-label">Peak Pressure</span>
-            <span id="debrief-pressure" class="stat-box-value">0%</span>
-          </div>
-          <div class="debrief-stat-box">
-            <span class="stat-box-label">Red Flags Spotted</span>
-            <span id="debrief-flag-ratio" class="stat-box-value">0 / 8</span>
+          <div class="debrief-rank-box">
+            <div class="rank-meta">
+              <span class="rank-caption">RANK</span>
+              <span id="debrief-rank" class="rank-letter">S</span>
+            </div>
+            <div id="debrief-stars" class="stars-row" aria-label="Star Rating"></div>
+            <div class="rank-score-line">
+              Score <strong id="debrief-score">0</strong>/100 &bull; Best <strong id="debrief-best">0</strong>
+            </div>
           </div>
         </div>
 
         <div class="debrief-columns">
-          <section class="debrief-section">
-            <h2 class="debrief-section-title spotted-title">Red Flags Spotted</h2>
-            <ul id="debrief-spotted" class="debrief-flag-list"></ul>
+          <section class="debrief-panel">
+            <div class="debrief-panel-head">
+              <h3 class="spotted-title">RED FLAGS SPOTTED</h3>
+              <span id="debrief-spotted-count" class="count-pill spotted-pill">0</span>
+            </div>
+            <ul id="debrief-spotted" class="debrief-flag-grid"></ul>
           </section>
 
-          <section class="debrief-section">
-            <h2 class="debrief-section-title missed-title">Red Flags Missed</h2>
-            <ul id="debrief-missed" class="debrief-flag-list"></ul>
+          <section class="debrief-panel">
+            <div class="debrief-panel-head">
+              <h3 class="missed-title">RED FLAGS MISSED</h3>
+              <span id="debrief-missed-count" class="count-pill missed-pill">0</span>
+            </div>
+            <ul id="debrief-missed" class="debrief-flag-grid"></ul>
           </section>
         </div>
 
-        <div class="debrief-takeaways">
-          <h3>Key Takeaways</h3>
-          <p>
-            Indian law enforcement agencies never conduct &ldquo;digital arrests&rdquo;, never forbid you from speaking to family or local police, and never ask for OTPs or UPI transfers to clear a case. If you receive a call like this, hang up immediately and report it on <strong>1930</strong> or <strong>cybercrime.gov.in</strong>.
-          </p>
-        </div>
+        <div class="debrief-footer">
+          <div class="helpline-tip">
+            <span class="tip-badge">REAL-LIFE TIP</span>
+            <p>
+              In India, no police or CBI officer ever puts you under &ldquo;digital arrest.&rdquo; Hang up immediately and call <strong>1930</strong> (National Cyber Crime Helpline) or report at <strong>cybercrime.gov.in</strong>.
+            </p>
+          </div>
 
-        <div class="debrief-actions">
-          <button id="play-again-btn" class="btn-primary" type="button">
-            Play Again
-          </button>
+          <div class="debrief-buttons">
+            <button id="play-again-btn" class="btn-game btn-start" type="button">
+              PLAY AGAIN
+            </button>
+          </div>
         </div>
       </section>
     </main>

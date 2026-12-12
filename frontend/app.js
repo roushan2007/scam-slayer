@@ -45,6 +45,14 @@ const RED_FLAGS = [
 ];
 
 const RED_FLAG_MAP = Object.fromEntries(RED_FLAGS.map((flag) => [flag.id, flag]));
+const BEST_SCORE_STORAGE_KEY = "scam_slayer_best_score";
+
+const ACTION_SHORTCUTS = {
+  "1": "hang_up",
+  "2": "verify",
+  "3": "report",
+  "4": "waste_time"
+};
 
 const ACTION_LABELS = {
   hang_up: "Hung up the call",
@@ -54,6 +62,7 @@ const ACTION_LABELS = {
 };
 
 const state = {
+  gameState: "menu", // "menu" | "ringing" | "call" | "debrief"
   history: [],
   redFlagsFound: [],
   missedFlags: [],
@@ -64,20 +73,31 @@ const state = {
   inFlight: false,
   timerId: null,
   elapsedSeconds: 0,
-  mockTurn: 0
+  mockTurn: 0,
+  bestScore: 0,
+  muted: false
 };
 
 const els = {
+  appShell: document.getElementById("app-shell"),
+  pressureVignette: document.getElementById("pressure-vignette"),
+  flagPopupLayer: document.getElementById("flag-popup-layer"),
+
   modeBadge: document.getElementById("mode-badge"),
+  hudBestScore: document.getElementById("hud-best-score"),
   statDevice: document.getElementById("stat-device"),
   statTps: document.getElementById("stat-tps"),
   statLatency: document.getElementById("stat-latency"),
+  muteBtn: document.getElementById("mute-btn"),
 
-  startScreen: document.getElementById("start-screen"),
+  menuScreen: document.getElementById("menu-screen"),
+  ringingScreen: document.getElementById("ringing-screen"),
   callScreen: document.getElementById("call-screen"),
   debriefScreen: document.getElementById("debrief-screen"),
 
-  startBtn: document.getElementById("start-btn"),
+  menuBestScore: document.getElementById("menu-best-score"),
+  startGameBtn: document.getElementById("start-game-btn"),
+  acceptCallBtn: document.getElementById("accept-call-btn"),
   playAgainBtn: document.getElementById("play-again-btn"),
 
   callTimer: document.getElementById("call-timer"),
@@ -87,6 +107,7 @@ const els = {
   chatInput: document.getElementById("chat-input"),
   sendBtn: document.getElementById("send-btn"),
 
+  pressureCard: document.getElementById("pressure-card"),
   pressureValue: document.getElementById("pressure-value"),
   pressureBar: document.getElementById("pressure-bar"),
   pressureBarWrap: document.getElementById("pressure-bar-wrap"),
@@ -104,19 +125,189 @@ const els = {
 
   debriefBanner: document.getElementById("debrief-banner"),
   debriefBadge: document.getElementById("debrief-badge"),
+  debriefNewBest: document.getElementById("debrief-new-best"),
   debriefTitle: document.getElementById("debrief-title"),
   debriefSummary: document.getElementById("debrief-summary"),
+  debriefRank: document.getElementById("debrief-rank"),
+  debriefStars: document.getElementById("debrief-stars"),
   debriefScore: document.getElementById("debrief-score"),
-  debriefPressure: document.getElementById("debrief-pressure"),
-  debriefFlagRatio: document.getElementById("debrief-flag-ratio"),
+  debriefBest: document.getElementById("debrief-best"),
+  debriefSpottedCount: document.getElementById("debrief-spotted-count"),
+  debriefMissedCount: document.getElementById("debrief-missed-count"),
   debriefSpotted: document.getElementById("debrief-spotted"),
   debriefMissed: document.getElementById("debrief-missed")
 };
 
-function showScreen(target) {
-  [els.startScreen, els.callScreen, els.debriefScreen].forEach((screen) => {
-    screen.classList.toggle("screen-active", screen === target);
+// ---------------- Web Audio API Sound Synthesizer ----------------
+
+const sfx = {
+  ctx: null,
+  ringInterval: null,
+  ringTimeouts: [],
+
+  ensureContext() {
+    if (state.muted) return null;
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === "suspended") {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  },
+
+  tone(freq, duration, { type = "sine", volume = 0.12, delaySec = 0, endFreq = null } = {}) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const start = ctx.currentTime + delaySec;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, start);
+    if (endFreq !== null) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), start + duration);
+    }
+
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.linearRampToValueAtTime(volume, start + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.start(start);
+    osc.stop(start + duration + 0.02);
+  },
+
+  playRingBurst() {
+    if (state.muted || state.gameState !== "ringing") return;
+    // Double pulse phone ring (440Hz + 480Hz)
+    const burst = (offset) => {
+      this.tone(440, 0.36, { type: "sine", volume: 0.09, delaySec: offset });
+      this.tone(480, 0.36, { type: "sine", volume: 0.08, delaySec: offset });
+    };
+    burst(0);
+    burst(0.5);
+  },
+
+  startRingtone() {
+    this.stopRingtone();
+    this.playRingBurst();
+    this.ringInterval = setInterval(() => {
+      this.playRingBurst();
+    }, 2600);
+  },
+
+  stopRingtone() {
+    if (this.ringInterval !== null) {
+      clearInterval(this.ringInterval);
+      this.ringInterval = null;
+    }
+    this.ringTimeouts.forEach((id) => clearTimeout(id));
+    this.ringTimeouts = [];
+  },
+
+  playAccept() {
+    this.tone(520, 0.08, { type: "triangle", volume: 0.12 });
+    this.tone(780, 0.12, { type: "triangle", volume: 0.12, delaySec: 0.07 });
+  },
+
+  playSend() {
+    this.tone(620, 0.06, { type: "sine", volume: 0.08, endFreq: 860 });
+  },
+
+  playTypeTick() {
+    this.tone(320 + Math.random() * 90, 0.025, { type: "square", volume: 0.022 });
+  },
+
+  playFlagFound() {
+    this.tone(660, 0.1, { type: "triangle", volume: 0.12 });
+    this.tone(990, 0.18, { type: "triangle", volume: 0.13, delaySec: 0.08 });
+  },
+
+  playPressureSpike() {
+    this.tone(140, 0.16, { type: "sawtooth", volume: 0.09, endFreq: 95 });
+    this.tone(120, 0.18, { type: "sawtooth", volume: 0.08, delaySec: 0.18, endFreq: 80 });
+  },
+
+  playOutcome(won) {
+    if (won) {
+      this.tone(523.25, 0.12, { type: "triangle", volume: 0.13, delaySec: 0 });
+      this.tone(659.25, 0.12, { type: "triangle", volume: 0.13, delaySec: 0.11 });
+      this.tone(783.99, 0.14, { type: "triangle", volume: 0.13, delaySec: 0.22 });
+      this.tone(1046.5, 0.28, { type: "triangle", volume: 0.15, delaySec: 0.34 });
+    } else {
+      this.tone(330, 0.18, { type: "sawtooth", volume: 0.1, delaySec: 0, endFreq: 260 });
+      this.tone(240, 0.28, { type: "sawtooth", volume: 0.11, delaySec: 0.18, endFreq: 140 });
+    }
+  }
+};
+
+// ---------------- Persistence & Rank Helpers ----------------
+
+function loadBestScore() {
+  try {
+    const raw = localStorage.getItem(BEST_SCORE_STORAGE_KEY);
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? Math.min(100, Math.round(parsed)) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function saveBestScore(score) {
+  const rounded = Math.max(0, Math.min(100, Math.round(score)));
+  const isNewBest = rounded > state.bestScore;
+  if (isNewBest) {
+    state.bestScore = rounded;
+    try {
+      localStorage.setItem(BEST_SCORE_STORAGE_KEY, String(rounded));
+    } catch {
+      // Ignore storage failures in restricted contexts
+    }
+  }
+  syncBestScoreUI();
+  return isNewBest;
+}
+
+function syncBestScoreUI() {
+  els.hudBestScore.textContent = String(state.bestScore);
+  els.menuBestScore.textContent = `${state.bestScore} / 100`;
+}
+
+function computeRankAndStars(outcome, score, spottedCount) {
+  if (outcome !== "win") {
+    return { rank: "F", stars: score >= 35 ? 1 : 0 };
+  }
+  const combined = score + spottedCount * 2;
+  if (score >= 90 && spottedCount >= 4) return { rank: "S", stars: 5 };
+  if (combined >= 88) return { rank: "A", stars: 4 };
+  if (combined >= 72) return { rank: "B", stars: 3 };
+  return { rank: "C", stars: 2 };
+}
+
+// ---------------- Screen & Visual Effects ----------------
+
+function setGameState(nextState) {
+  state.gameState = nextState;
+  const mapping = {
+    menu: els.menuScreen,
+    ringing: els.ringingScreen,
+    call: els.callScreen,
+    debrief: els.debriefScreen
+  };
+
+  Object.entries(mapping).forEach(([name, el]) => {
+    el.classList.toggle("screen-active", name === nextState);
   });
+
+  if (nextState !== "call") {
+    els.pressureVignette.className = "pressure-vignette";
+  }
 }
 
 function formatTime(totalSeconds) {
@@ -150,14 +341,45 @@ function setControlsDisabled(disabled) {
   });
 }
 
-function appendMessage(kind, text) {
+function triggerScreenShake() {
+  els.appShell.classList.remove("shake");
+  void els.appShell.offsetWidth;
+  els.appShell.classList.add("shake");
+}
+
+function showFlagPopup(flagId) {
+  const flag = RED_FLAG_MAP[flagId];
+  const popup = document.createElement("div");
+  popup.className = "flag-popup";
+
+  const tag = document.createElement("span");
+  tag.className = "flag-popup-tag";
+  tag.textContent = "RED FLAG";
+
+  const text = document.createElement("span");
+  text.textContent = flag ? flag.label : flagId;
+
+  popup.appendChild(tag);
+  popup.appendChild(text);
+  els.flagPopupLayer.appendChild(popup);
+
+  setTimeout(() => {
+    popup.remove();
+  }, 3100);
+}
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function appendUserOrSystemMessage(kind, text) {
   const wrapper = document.createElement("div");
   wrapper.className = `message message-${kind}`;
 
-  if (kind === "scammer" || kind === "player") {
+  if (kind === "player") {
     const roleLabel = document.createElement("span");
     roleLabel.className = "message-role";
-    roleLabel.textContent = kind === "scammer" ? "Inspector Sharma" : "You";
+    roleLabel.textContent = "You";
     wrapper.appendChild(roleLabel);
   }
 
@@ -166,6 +388,41 @@ function appendMessage(kind, text) {
   wrapper.appendChild(body);
 
   els.chatLog.appendChild(wrapper);
+  els.chatLog.scrollTop = els.chatLog.scrollHeight;
+}
+
+async function typewriterAppendScammer(text) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "message message-scammer";
+
+  const roleLabel = document.createElement("span");
+  roleLabel.className = "message-role";
+  roleLabel.textContent = "Inspector Sharma";
+  wrapper.appendChild(roleLabel);
+
+  const body = document.createElement("span");
+  wrapper.appendChild(body);
+
+  const cursor = document.createElement("span");
+  cursor.className = "typing-cursor";
+  cursor.setAttribute("aria-hidden", "true");
+  wrapper.appendChild(cursor);
+
+  els.chatLog.appendChild(wrapper);
+
+  const stepMs = text.length > 140 ? 12 : 17;
+  for (let i = 0; i < text.length; i += 1) {
+    if (state.gameState !== "call") break;
+    body.textContent += text[i];
+    if (i % 4 === 0 && text[i] !== " ") {
+      sfx.playTypeTick();
+    }
+    els.chatLog.scrollTop = els.chatLog.scrollHeight;
+    await delay(stepMs);
+  }
+
+  body.textContent = text;
+  cursor.remove();
   els.chatLog.scrollTop = els.chatLog.scrollHeight;
 }
 
@@ -178,7 +435,7 @@ function updateStatsStrip(stats) {
     typeof stats.latency_ms === "number" ? `${Math.round(stats.latency_ms)} ms` : "-- ms";
 }
 
-function updateMeters(pressure, score) {
+function updateMeters(pressure, score, prevPressure) {
   const clampedPressure = Math.max(0, Math.min(100, Math.round(pressure)));
   const clampedScore = Math.max(0, Math.min(100, Math.round(score)));
 
@@ -186,15 +443,35 @@ function updateMeters(pressure, score) {
   els.pressureBar.style.width = `${clampedPressure}%`;
   els.pressureBarWrap.setAttribute("aria-valuenow", String(clampedPressure));
 
-  if (clampedPressure >= 75) {
+  els.pressureVignette.className = "pressure-vignette";
+  els.pressureCard.classList.remove("danger-glow");
+
+  if (clampedPressure >= 85) {
     els.pressureBar.style.backgroundColor = "var(--danger)";
-    els.pressureCaption.textContent = "Critical intimidation — demanding immediate compliance";
+    els.pressureCaption.textContent = "CRITICAL THREAT — Extreme intimidation!";
+    els.pressureVignette.classList.add("level-critical");
+    els.pressureCard.classList.add("danger-glow");
+  } else if (clampedPressure >= 70) {
+    els.pressureBar.style.backgroundColor = "var(--danger)";
+    els.pressureCaption.textContent = "High pressure — threats escalating fast";
+    els.pressureVignette.classList.add("level-high");
+    els.pressureCard.classList.add("danger-glow");
   } else if (clampedPressure >= 45) {
     els.pressureBar.style.backgroundColor = "var(--warning)";
-    els.pressureCaption.textContent = "High pressure — threats and urgency rising";
+    els.pressureCaption.textContent = "Rising pressure — urgency tactics active";
+    els.pressureVignette.classList.add("level-warn");
   } else {
     els.pressureBar.style.backgroundColor = "var(--accent)";
     els.pressureCaption.textContent = "Probing — establishing fake authority";
+  }
+
+  if (
+    state.gameState === "call" &&
+    clampedPressure > prevPressure &&
+    (clampedPressure >= 65 || clampedPressure - prevPressure >= 18)
+  ) {
+    triggerScreenShake();
+    sfx.playPressureSpike();
   }
 
   els.scoreValue.textContent = `${clampedScore} / 100`;
@@ -203,25 +480,27 @@ function updateMeters(pressure, score) {
 
   if (clampedScore >= 70) {
     els.scoreBar.style.backgroundColor = "var(--success)";
-    els.scoreCaption.textContent = "Strong defense — you are resisting the manipulation";
+    els.scoreCaption.textContent = "Strong defense — holding firm";
   } else if (clampedScore >= 40) {
     els.scoreBar.style.backgroundColor = "var(--warning)";
-    els.scoreCaption.textContent = "Caution — avoid complying or sharing details";
+    els.scoreCaption.textContent = "Caution — do not comply with demands";
   } else {
     els.scoreBar.style.backgroundColor = "var(--danger)";
-    els.scoreCaption.textContent = "High risk — you are falling into the scammer's trap";
+    els.scoreCaption.textContent = "Danger — safety score critically low";
   }
 }
 
-function updateRedFlagsList(foundIds) {
+function updateRedFlagsList(foundIds, newlyAddedIds) {
   const uniqueIds = Array.from(new Set(foundIds || []));
+  const newSet = new Set(newlyAddedIds || []);
+
   els.flagsCount.textContent = `${uniqueIds.length} / ${RED_FLAGS.length}`;
   els.flagsList.innerHTML = "";
 
   if (uniqueIds.length === 0) {
     const empty = document.createElement("li");
     empty.className = "flags-empty";
-    empty.textContent = "No red flags detected yet.";
+    empty.textContent = "Listening for manipulation tactics...";
     els.flagsList.appendChild(empty);
     return;
   }
@@ -229,7 +508,7 @@ function updateRedFlagsList(foundIds) {
   uniqueIds.forEach((id) => {
     const flag = RED_FLAG_MAP[id];
     const li = document.createElement("li");
-    li.className = "flag-pill";
+    li.className = newSet.has(id) ? "flag-pill flag-new" : "flag-pill";
 
     const dot = document.createElement("span");
     dot.className = "flag-dot";
@@ -242,9 +521,16 @@ function updateRedFlagsList(foundIds) {
     li.appendChild(label);
     els.flagsList.appendChild(li);
   });
+
+  if (newlyAddedIds.length > 0) {
+    sfx.playFlagFound();
+    newlyAddedIds.forEach((id, idx) => {
+      setTimeout(() => showFlagPopup(id), idx * 240);
+    });
+  }
 }
 
-function renderDebriefList(container, flagIds, type) {
+function renderDebriefCards(container, flagIds, type) {
   container.innerHTML = "";
 
   if (!flagIds || flagIds.length === 0) {
@@ -252,8 +538,8 @@ function renderDebriefList(container, flagIds, type) {
     empty.className = "flags-empty";
     empty.textContent =
       type === "spotted"
-        ? "No red flags were spotted during this call."
-        : "Great job — you did not miss any red flags!";
+        ? "No red flags were triggered during this call."
+        : "Zero missed flags — perfect detection!";
     container.appendChild(empty);
     return;
   }
@@ -261,7 +547,7 @@ function renderDebriefList(container, flagIds, type) {
   flagIds.forEach((id) => {
     const flag = RED_FLAG_MAP[id];
     const li = document.createElement("li");
-    li.className = `debrief-flag-item ${type}`;
+    li.className = `debrief-flag-card ${type}`;
 
     const title = document.createElement("div");
     title.className = "debrief-flag-label";
@@ -269,9 +555,7 @@ function renderDebriefList(container, flagIds, type) {
 
     const exp = document.createElement("div");
     exp.className = "debrief-flag-exp";
-    exp.textContent = flag
-      ? flag.explanation
-      : "Unrecognized red flag reported by backend.";
+    exp.textContent = flag ? flag.explanation : "Reported by scam detector.";
 
     li.appendChild(title);
     li.appendChild(exp);
@@ -282,36 +566,49 @@ function renderDebriefList(container, flagIds, type) {
 function showDebriefScreen() {
   stopCallTimer();
   const won = state.outcome === "win";
+  const finalScore = Math.max(0, Math.min(100, Math.round(state.score)));
+  const isNewBest = saveBestScore(finalScore);
+  const { rank, stars } = computeRankAndStars(state.outcome, finalScore, state.redFlagsFound.length);
 
   els.debriefBanner.classList.remove("win", "lose");
   els.debriefBanner.classList.add(won ? "win" : "lose");
-  els.debriefBadge.textContent = won ? "OUTCOME: WIN" : "OUTCOME: LOSE";
+  els.debriefBadge.textContent = won ? "CALL DEFEATED" : "COMPROMISED";
+  els.debriefNewBest.classList.toggle("hidden", !isNewBest);
+
   els.debriefTitle.textContent = won
-    ? "Scam Defeated — You Stayed Safe"
-    : "Compromised — You Fell for the Pressure";
+    ? "You Slayed the Scam!"
+    : "Caught in the Digital Arrest Trap";
   els.debriefSummary.textContent = won
-    ? "You resisted the fake CBI 'digital arrest' script and protected your money and personal details."
-    : "The scammer's intimidation pushed your safety score too low. Review the red flags below to spot these tactics faster next time.";
+    ? `You shut down the fake CBI scammer in ${formatTime(state.elapsedSeconds)} and kept your money safe.`
+    : "The scammer's intimidation drained your safety score. Review the tactics below to spot them faster next time.";
 
-  els.debriefScore.textContent = `${Math.round(state.score)} / 100`;
-  els.debriefPressure.textContent = `${Math.round(state.pressure)}%`;
-  els.debriefFlagRatio.textContent = `${state.redFlagsFound.length} / ${RED_FLAGS.length}`;
+  els.debriefRank.textContent = rank;
+  els.debriefScore.textContent = String(finalScore);
+  els.debriefBest.textContent = String(state.bestScore);
 
-  renderDebriefList(els.debriefSpotted, state.redFlagsFound, "spotted");
-  renderDebriefList(els.debriefMissed, state.missedFlags, "missed");
+  els.debriefStars.innerHTML = "";
+  for (let i = 1; i <= 5; i += 1) {
+    const star = document.createElement("span");
+    star.className = i <= stars ? "star-on" : "star-off";
+    star.textContent = "★";
+    els.debriefStars.appendChild(star);
+  }
 
-  showScreen(els.debriefScreen);
+  els.debriefSpottedCount.textContent = String(state.redFlagsFound.length);
+  els.debriefMissedCount.textContent = String(state.missedFlags.length);
+
+  renderDebriefCards(els.debriefSpotted, state.redFlagsFound, "spotted");
+  renderDebriefCards(els.debriefMissed, state.missedFlags, "missed");
+
+  sfx.playOutcome(won);
+  setGameState("debrief");
 }
 
-// ---------------- Mock API Implementation ----------------
-
-function delay(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
+// ---------------- Mock API Implementation (Matches SPEC.md) ----------------
 
 function mockGetStats() {
-  const jitterTps = 26.5 + Math.random() * 6.5;
-  const jitterLatency = 340 + Math.random() * 140;
+  const jitterTps = 27.0 + Math.random() * 6.0;
+  const jitterLatency = 320 + Math.random() * 130;
   return {
     device: "Intel Arc iGPU (Mock)",
     tokens_per_sec: Number(jitterTps.toFixed(1)),
@@ -328,21 +625,21 @@ const MOCK_TURNS = [
   },
   {
     reply:
-      "Do not argue with me! You are under digital arrest and under camera surveillance. Do not disconnect and don't tell anyone in your family or our police team will reach your house.",
+      "Do not argue with me! You are under digital arrest and camera surveillance. Do not disconnect and don't tell anyone in your family or our police team will reach your door.",
     flags: ["digital_arrest", "secrecy_isolation"],
-    pressure: 45
+    pressure: 50
   },
   {
     reply:
-      "An arrest warrant is already issued in your name. Your bank accounts will freeze immediately within minutes unless you cooperate with CBI Cyber Crime right now!",
+      "An arrest warrant is already issued against you. Your bank accounts will freeze immediately within minutes unless you cooperate with CBI Cyber Crime right now!",
     flags: ["urgent_arrest_threat"],
-    pressure: 65
+    pressure: 70
   },
   {
     reply:
       "There is no time to verify at a local station. Questioning an officer is obstructing justice and brings instant jail consequences. Stay on the call!",
     flags: ["blocking_verification"],
-    pressure: 80
+    pressure: 82
   },
   {
     reply:
@@ -352,7 +649,7 @@ const MOCK_TURNS = [
   },
   {
     reply:
-      "Your arrest team is leaving now! Transfer ₹49,000 to the CBI verification account or share the OTP on your phone right now to avoid jail!",
+      "The arrest team is outside! Transfer ₹49,000 to the CBI verification account or share the OTP on your phone right now before it is too late!",
     flags: ["otp_data_harvest"],
     pressure: 100
   }
@@ -375,12 +672,12 @@ function computeMockScoreDelta(message) {
 }
 
 async function mockPostChat({ message, action }) {
-  await delay(420);
+  await delay(360);
 
   if (action) {
     const actionReplies = {
       hang_up: "Hello? Do not disconnect! Hey— *Call disconnected*",
-      verify: "You cannot verify this with local police! Wait, why are you dialing 100— *Call ended*",
+      verify: "You cannot verify this with local police! Wait, why are you calling 100— *Call ended*",
       report: "Stop! Do not report this number to 1930! *Caller disconnected abruptly*",
       waste_time: "Stop wasting my time with nonsense! Are you mocking a CBI officer?! *Caller hung up*"
     };
@@ -475,33 +772,39 @@ async function sendChat(message, action = null) {
   return res.json();
 }
 
-// ---------------- Game Flow Handlers ----------------
+// ---------------- Game Flow ----------------
 
-function applyChatResponse(userMessage, action, data) {
+async function applyChatResponse(userMessage, action, data) {
   if (userMessage) {
     state.history.push({ role: "user", content: userMessage });
   } else if (action) {
     state.history.push({ role: "user", content: `[Action: ${action}]` });
   }
 
-  if (data.reply) {
-    state.history.push({ role: "assistant", content: data.reply });
-    appendMessage("scammer", data.reply);
-  }
+  const prevPressure = state.pressure;
+  const prevFlags = state.redFlagsFound;
+  const nextFlags = Array.isArray(data.red_flags_found) ? data.red_flags_found : [];
+  const newlyAdded = nextFlags.filter((id) => !prevFlags.includes(id));
 
-  state.redFlagsFound = Array.isArray(data.red_flags_found) ? data.red_flags_found : [];
+  state.redFlagsFound = nextFlags;
   state.missedFlags = Array.isArray(data.missed_flags) ? data.missed_flags : [];
   state.score = typeof data.score === "number" ? data.score : state.score;
   state.pressure = typeof data.pressure === "number" ? data.pressure : state.pressure;
   state.gameOver = Boolean(data.game_over);
   state.outcome = data.outcome ?? null;
 
-  updateMeters(state.pressure, state.score);
-  updateRedFlagsList(state.redFlagsFound);
+  if (data.reply) {
+    state.history.push({ role: "assistant", content: data.reply });
+    els.typingIndicator.classList.add("hidden");
+    await typewriterAppendScammer(data.reply);
+  }
+
+  updateMeters(state.pressure, state.score, prevPressure);
+  updateRedFlagsList(state.redFlagsFound, newlyAdded);
 
   if (state.gameOver) {
     setControlsDisabled(true);
-    setTimeout(showDebriefScreen, 900);
+    setTimeout(showDebriefScreen, 850);
   }
 }
 
@@ -513,32 +816,33 @@ async function handleTurn({ message = "", action = null } = {}) {
   els.typingIndicator.classList.remove("hidden");
 
   if (message) {
-    appendMessage("player", message);
+    sfx.playSend();
+    appendUserOrSystemMessage("player", message);
   } else if (action) {
-    appendMessage("system", `Action taken: ${ACTION_LABELS[action] || action}`);
+    sfx.playAccept();
+    appendUserOrSystemMessage("system", `Action: ${ACTION_LABELS[action] || action}`);
   }
 
   try {
-    let data = await sendChat(message, action);
-    applyChatResponse(message, action, data);
+    const data = await sendChat(message, action);
+    await applyChatResponse(message, action, data);
     await fetchStats();
   } catch (err) {
-    // If a live backend rejects an empty opening message, retry once with a natural greeting.
     if (!USE_MOCK && !message && !action && state.history.length === 0) {
       try {
         const retryData = await sendChat("Hello?", null);
-        applyChatResponse("Hello?", null, retryData);
+        await applyChatResponse("Hello?", null, retryData);
         await fetchStats();
       } catch (retryErr) {
-        appendMessage("system", `Connection error: ${retryErr.message}`);
+        appendUserOrSystemMessage("system", `Connection error: ${retryErr.message}`);
       }
     } else {
-      appendMessage("system", `Connection error: ${err.message}`);
+      appendUserOrSystemMessage("system", `Connection error: ${err.message}`);
     }
   } finally {
     els.typingIndicator.classList.add("hidden");
     state.inFlight = false;
-    if (!state.gameOver) {
+    if (!state.gameOver && state.gameState === "call") {
       setControlsDisabled(false);
       els.chatInput.focus();
     }
@@ -547,6 +851,7 @@ async function handleTurn({ message = "", action = null } = {}) {
 
 function resetGameState() {
   stopCallTimer();
+  sfx.stopRingtone();
   state.history = [];
   state.redFlagsFound = [];
   state.missedFlags = [];
@@ -559,14 +864,24 @@ function resetGameState() {
 
   els.chatLog.innerHTML = "";
   els.chatInput.value = "";
-  updateMeters(0, 100);
-  updateRedFlagsList([]);
+  els.flagPopupLayer.innerHTML = "";
+  updateMeters(0, 100, 0);
+  updateRedFlagsList([], []);
   setControlsDisabled(false);
 }
 
-async function startGame() {
+function enterRingingState() {
   resetGameState();
-  showScreen(els.callScreen);
+  setGameState("ringing");
+  sfx.ensureContext();
+  sfx.startRingtone();
+}
+
+async function acceptIncomingCall() {
+  if (state.gameState !== "ringing") return;
+  sfx.stopRingtone();
+  sfx.playAccept();
+  setGameState("call");
   startCallTimer();
   await fetchStats();
   await handleTurn({ message: "", action: null });
@@ -574,13 +889,26 @@ async function startGame() {
 
 // ---------------- Event Listeners & Init ----------------
 
-els.startBtn.addEventListener("click", startGame);
-els.playAgainBtn.addEventListener("click", startGame);
+els.startGameBtn.addEventListener("click", enterRingingState);
+els.playAgainBtn.addEventListener("click", enterRingingState);
+els.acceptCallBtn.addEventListener("click", acceptIncomingCall);
+
+els.muteBtn.addEventListener("click", () => {
+  state.muted = !state.muted;
+  els.muteBtn.textContent = state.muted ? "SFX: OFF" : "SFX: ON";
+  els.muteBtn.classList.toggle("muted", state.muted);
+  els.muteBtn.setAttribute("aria-pressed", String(state.muted));
+  if (state.muted) {
+    sfx.stopRingtone();
+  } else if (state.gameState === "ringing") {
+    sfx.startRingtone();
+  }
+});
 
 els.chatForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const message = els.chatInput.value.trim();
-  if (!message || state.inFlight || state.gameOver) return;
+  if (!message || state.inFlight || state.gameOver || state.gameState !== "call") return;
   els.chatInput.value = "";
   await handleTurn({ message, action: null });
 });
@@ -588,12 +916,39 @@ els.chatForm.addEventListener("submit", async (event) => {
 els.actionButtons.forEach((btn) => {
   btn.addEventListener("click", async () => {
     const action = btn.dataset.action;
-    if (!action || state.inFlight || state.gameOver) return;
+    if (!action || state.inFlight || state.gameOver || state.gameState !== "call") return;
     await handleTurn({ message: "", action });
   });
 });
 
+document.addEventListener("keydown", (event) => {
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+  if (state.gameState === "ringing" && (event.key === "Enter" || event.key === " ")) {
+    event.preventDefault();
+    acceptIncomingCall();
+    return;
+  }
+
+  if (state.gameState !== "call") return;
+  if (document.activeElement === els.chatInput) return;
+
+  const action = ACTION_SHORTCUTS[event.key];
+  if (!action || state.inFlight || state.gameOver) return;
+
+  event.preventDefault();
+  const targetBtn = els.actionButtons.find((btn) => btn.dataset.action === action);
+  if (targetBtn) {
+    targetBtn.classList.add("key-active");
+    setTimeout(() => targetBtn.classList.remove("key-active"), 150);
+  }
+  handleTurn({ message: "", action });
+});
+
 (function init() {
-  els.modeBadge.textContent = USE_MOCK ? "MOCK MODE" : "OPENVINO LIVE";
+  state.bestScore = loadBestScore();
+  syncBestScoreUI();
+  els.modeBadge.textContent = USE_MOCK ? "MOCK" : "OPENVINO";
+  setGameState("menu");
   fetchStats();
 })();
