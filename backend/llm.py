@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 
 os.environ.setdefault("OPENVINO_TELEMETRY_OPTOUT", "1")
+os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 
 import openvino_genai as ov_genai
 from huggingface_hub import snapshot_download
