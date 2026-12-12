@@ -16,6 +16,21 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+try:
+    from backend.game import (
+        GameStatus,
+        get_game_summary,
+        process_player_turn,
+        record_scammer_flags,
+    )
+except ImportError:
+    from game import (
+        GameStatus,
+        get_game_summary,
+        process_player_turn,
+        record_scammer_flags,
+    )
+
 ROOT_DIR = Path(__file__).resolve().parent.parent
 MODEL_DIR = ROOT_DIR / "models" / "phi3"
 PROMPT_PATH = ROOT_DIR / "docs" / "prompt_digital_arrest.md"
@@ -41,6 +56,8 @@ class ChatRequest(BaseModel):
 
     message: str
     history: list[ChatMessage] = Field(default_factory=list)
+    game_id: str = "default"
+    reset: bool = False
 
 
 class ChatResponse(BaseModel):
@@ -50,6 +67,20 @@ class ChatResponse(BaseModel):
     red_flags_found: list[str]
     score: int
     game_over: bool
+    status: GameStatus
+    game_id: str
+
+
+class SummaryResponse(BaseModel):
+    """Response payload for GET /summary."""
+
+    game_id: str
+    score: int
+    status: GameStatus
+    game_over: bool
+    turns: int
+    flags_caught: list[str]
+    flags_missed: list[str]
 
 
 class StatsResponse(BaseModel):
@@ -124,7 +155,24 @@ app.add_middleware(
 
 @app.post("/chat", response_model=ChatResponse)
 def chat(request: ChatRequest) -> ChatResponse:
-    """Generate the next in-character scammer reply via OpenVINO GenAI."""
+    """Evaluate player rules and generate the next scammer reply via OpenVINO GenAI."""
+    game_id = request.game_id.strip() or "default"
+    state, should_call_llm, closing_reply = process_player_turn(
+        game_id,
+        request.message,
+        reset=request.reset,
+    )
+
+    if not should_call_llm:
+        return ChatResponse(
+            reply=closing_reply or "",
+            red_flags_found=list(state.flags_found),
+            score=state.score,
+            game_over=True,
+            status=state.status,
+            game_id=game_id,
+        )
+
     pipeline: ov_genai.LLMPipeline | None = getattr(app.state, "pipeline", None)
     if pipeline is None:
         raise HTTPException(status_code=503, detail="LLM pipeline is not loaded.")
@@ -138,7 +186,7 @@ def chat(request: ChatRequest) -> ChatResponse:
         result = pipeline.generate([prompt], config)
     latency_ms = (time.perf_counter() - start) * 1000.0
 
-    reply = result.texts[0].strip()
+    reply = result.texts[0].strip().strip('"\'“”‘’').strip()
     tokens_per_sec = float(result.perf_metrics.get_throughput().mean)
 
     with app.state.pipeline_lock:
@@ -148,12 +196,26 @@ def chat(request: ChatRequest) -> ChatResponse:
             "latency_ms": round(latency_ms, 2),
         }
 
+    state = record_scammer_flags(game_id, reply)
+
     return ChatResponse(
         reply=reply,
-        red_flags_found=[],
-        score=100,
-        game_over=False,
+        red_flags_found=list(state.flags_found),
+        score=state.score,
+        game_over=state.status != "playing",
+        status=state.status,
+        game_id=game_id,
     )
+
+
+@app.get("/summary", response_model=SummaryResponse)
+def summary(game_id: str = "default") -> SummaryResponse:
+    """Return caught vs missed red flags and final score for the debrief screen."""
+    normalized_id = game_id.strip() or "default"
+    game_summary = get_game_summary(normalized_id)
+    if game_summary is None:
+        raise HTTPException(status_code=404, detail=f"Game '{normalized_id}' not found.")
+    return SummaryResponse(**game_summary)
 
 
 @app.get("/stats", response_model=StatsResponse)
