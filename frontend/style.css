@@ -34,6 +34,11 @@
   padding: 0;
 }
 
+:focus-visible {
+  outline: 2px solid var(--cyan-bright);
+  outline-offset: 3px;
+}
+
 html,
 body {
   width: 100%;
@@ -2185,6 +2190,25 @@ body.reduced-motion *::after {
 }
 
 @media (max-width: 960px) {
+  .top-strip {
+    height: auto;
+    min-height: 50px;
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 8px 12px;
+  }
+
+  .brand,
+  .telemetry-group {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .screen {
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
   .menu-layout,
   .missions-grid,
   .debrief-body-grid,
@@ -2204,5 +2228,66 @@ body.reduced-motion *::after {
     flex-wrap: wrap;
     border-right: none;
     border-bottom: 1px solid var(--border);
+  }
+}
+
+@media (max-width: 600px) {
+  .top-strip {
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .brand {
+    gap: 6px;
+  }
+
+  .brand-title {
+    font-size: 0.8rem;
+  }
+
+  .telemetry-group {
+    gap: 5px;
+  }
+
+  .telemetry-item {
+    padding: 3px 6px;
+    font-size: 0.68rem;
+  }
+
+  .hud-btn {
+    padding: 5px 7px;
+  }
+
+  #screen-menu,
+  #screen-new-game,
+  #screen-continue-game,
+  #screen-missions,
+  #screen-rules,
+  #screen-how-to-play,
+  #screen-briefing,
+  #screen-evidence,
+  #screen-achievements,
+  #screen-profile,
+  #screen-credits,
+  [data-screen^="settings-"] {
+    padding: 10px;
+  }
+
+  .menu-hero,
+  .menu-rail,
+  .panel-frame {
+    padding: 16px;
+  }
+
+  .hero-title {
+    font-size: 2.1rem;
+  }
+
+  .hero-metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .menu-primary-actions {
+    flex-direction: column;
   }
 }

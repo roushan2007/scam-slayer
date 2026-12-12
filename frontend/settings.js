@@ -41,12 +41,42 @@
     const base = cloneDefaults();
     if (!raw || typeof raw !== "object") return base;
 
+    const numericRanges = {
+      "audio.masterVolume": [0, 1],
+      "audio.musicVolume": [0, 1],
+      "audio.sfxVolume": [0, 1],
+      "audio.voiceVolume": [0, 1],
+      "display.uiScale": [0.85, 1.15],
+      "display.brightness": [0.7, 1.2],
+      "accessibility.textScale": [0.9, 1.25]
+    };
+
     ["audio", "display", "gameplay", "accessibility"].forEach((section) => {
       if (raw[section] && typeof raw[section] === "object") {
         Object.keys(base[section]).forEach((key) => {
-          if (typeof raw[section][key] === typeof base[section][key]) {
-            base[section][key] = raw[section][key];
+          const value = raw[section][key];
+          if (typeof value !== typeof base[section][key]) return;
+
+          const range = numericRanges[`${section}.${key}`];
+          if (range && (!Number.isFinite(value) || value < range[0] || value > range[1])) {
+            return;
           }
+          if (
+            section === "display" &&
+            key === "displayMode" &&
+            !["windowed", "fullscreen"].includes(value)
+          ) {
+            return;
+          }
+          if (
+            section === "gameplay" &&
+            key === "difficulty" &&
+            !["recruit", "standard", "hardcore"].includes(value)
+          ) {
+            return;
+          }
+
+          base[section][key] = value;
         });
       }
     });

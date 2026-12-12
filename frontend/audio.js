@@ -22,6 +22,8 @@
       this.buffers = {};
       this.loadingPromise = null;
       this.ambienceSource = null;
+      this.ambienceGeneration = 0;
+      this.previewSources = new Set();
       this.ringInterval = null;
       this.isRinging = false;
 
@@ -96,6 +98,7 @@
 
       if (this.prefs.muteAll) {
         this.stopAmbience();
+        this.stopPreviews();
       }
     }
 
@@ -122,7 +125,11 @@
       return src;
     }
 
-    synthTone(freq, duration, { bus = "sfx", type = "sine", volume = 0.16, delaySec = 0, endFreq = null } = {}) {
+    synthTone(
+      freq,
+      duration,
+      { bus = "sfx", type = "sine", volume = 0.16, delaySec = 0, endFreq = null, preview = false } = {}
+    ) {
       const ctx = this.ensureContext();
       if (!ctx || this.prefs.muteAll) return;
 
@@ -147,15 +154,27 @@
 
       osc.start(start);
       osc.stop(start + duration + 0.02);
+      if (preview) {
+        this.previewSources.add(osc);
+        osc.onended = () => this.previewSources.delete(osc);
+      }
     }
 
     startAmbience() {
       if (this.prefs.muteAll || this.ambienceSource) return;
+      const generation = ++this.ambienceGeneration;
       const ctx = this.ensureContext();
       if (!ctx) return;
 
       const tryPlay = () => {
-        if (this.prefs.muteAll || this.ambienceSource || this.isRinging) return;
+        if (
+          generation !== this.ambienceGeneration ||
+          this.prefs.muteAll ||
+          this.ambienceSource ||
+          this.isRinging
+        ) {
+          return;
+        }
         const src = this.playBuffer("menu_ambience", "music", { loop: true, gain: 0.75 });
         if (src) {
           this.ambienceSource = src;
@@ -173,6 +192,7 @@
     }
 
     stopAmbience() {
+      this.ambienceGeneration += 1;
       if (this.ambienceSource) {
         try {
           this.ambienceSource.stop();
@@ -181,6 +201,24 @@
         }
         this.ambienceSource = null;
       }
+    }
+
+    trackPreview(source) {
+      if (!source) return null;
+      this.previewSources.add(source);
+      source.onended = () => this.previewSources.delete(source);
+      return source;
+    }
+
+    stopPreviews() {
+      this.previewSources.forEach((source) => {
+        try {
+          source.stop();
+        } catch {
+          // Preview already ended
+        }
+      });
+      this.previewSources.clear();
     }
 
     playClick() {
@@ -261,20 +299,41 @@
 
     previewMusic() {
       this.ensureContext();
-      if (!this.playBuffer("menu_ambience", "music", { gain: 0.9 })) {
-        this.synthTone(110, 0.5, { bus: "music", type: "sine", volume: 0.18 });
+      const source = this.playBuffer("menu_ambience", "music", { gain: 0.9 });
+      if (source) {
+        this.trackPreview(source);
+      } else {
+        this.synthTone(110, 0.5, { bus: "music", type: "sine", volume: 0.18, preview: true });
       }
     }
 
     previewSfx() {
       this.ensureContext();
-      this.playEvidenceFound();
+      const source = this.playBuffer("evidence_found", "sfx", { gain: 0.9 });
+      if (source) {
+        this.trackPreview(source);
+      } else {
+        this.synthTone(660, 0.1, { bus: "sfx", type: "triangle", volume: 0.18, preview: true });
+        this.synthTone(990, 0.18, {
+          bus: "sfx",
+          type: "triangle",
+          volume: 0.2,
+          delaySec: 0.08,
+          preview: true
+        });
+      }
     }
 
     previewVoice() {
       this.ensureContext();
       [0, 0.08, 0.16, 0.24].forEach((d, idx) => {
-        this.synthTone(340 + idx * 35, 0.05, { bus: "voice", type: "square", volume: 0.09, delaySec: d });
+        this.synthTone(340 + idx * 35, 0.05, {
+          bus: "voice",
+          type: "square",
+          volume: 0.09,
+          delaySec: d,
+          preview: true
+        });
       });
     }
   }

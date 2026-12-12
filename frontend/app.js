@@ -11,6 +11,16 @@ const USE_MOCK = false;
   const RED_FLAG_MAP = DATA.RED_FLAG_MAP;
   const MISSIONS = DATA.MISSIONS;
   const ACHIEVEMENTS = DATA.ACHIEVEMENTS;
+  const AMBIENCE_SCREENS = [
+    "menu",
+    "missions",
+    "briefing",
+    "rules",
+    "how-to-play",
+    "profile",
+    "achievements",
+    "credits"
+  ];
 
   const PROFILE_KEY = "scam_slayer_profile_v1";
   const SAVE_GAME_KEY = "scam_slayer_active_save_v1";
@@ -257,10 +267,40 @@ const USE_MOCK = false;
       const raw = localStorage.getItem(PROFILE_KEY);
       if (!raw) return { ...DEFAULT_PROFILE, achievements: {} };
       const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return { ...DEFAULT_PROFILE, achievements: {} };
+      }
+      const safeCount = (value, fallback) =>
+        Number.isSafeInteger(value) && value >= 0 ? value : fallback;
+      const safeAchievements = {};
+      if (
+        parsed.achievements &&
+        typeof parsed.achievements === "object" &&
+        !Array.isArray(parsed.achievements)
+      ) {
+        Object.entries(parsed.achievements).forEach(([id, unlocked]) => {
+          if (
+            typeof unlocked === "boolean" ||
+            (typeof unlocked === "string" && unlocked.length <= 64)
+          ) {
+            safeAchievements[id] = unlocked;
+          }
+        });
+      }
       return {
         ...DEFAULT_PROFILE,
-        ...parsed,
-        achievements: parsed.achievements && typeof parsed.achievements === "object" ? parsed.achievements : {},
+        callsign:
+          typeof parsed.callsign === "string"
+            ? parsed.callsign.slice(0, 20)
+            : DEFAULT_PROFILE.callsign,
+        bestScore: Number.isFinite(parsed.bestScore)
+          ? Math.max(0, Math.min(100, parsed.bestScore))
+          : DEFAULT_PROFILE.bestScore,
+        gamesPlayed: safeCount(parsed.gamesPlayed, DEFAULT_PROFILE.gamesPlayed),
+        wins: safeCount(parsed.wins, DEFAULT_PROFILE.wins),
+        totalFlagsSpotted: safeCount(parsed.totalFlagsSpotted, DEFAULT_PROFILE.totalFlagsSpotted),
+        rulesAccepted: typeof parsed.rulesAccepted === "boolean" ? parsed.rulesAccepted : DEFAULT_PROFILE.rulesAccepted,
+        achievements: safeAchievements,
         resetArmed: false
       };
     } catch {
@@ -283,7 +323,49 @@ const USE_MOCK = false;
       const raw = localStorage.getItem(SAVE_GAME_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
-      if (!parsed || !Array.isArray(parsed.history) || parsed.gameOver) return null;
+      const validHistory =
+        Array.isArray(parsed?.history) &&
+        parsed.history.length > 0 &&
+        parsed.history.every(
+          (turn) =>
+            turn &&
+            typeof turn === "object" &&
+            (turn.role === "user" || turn.role === "assistant") &&
+            typeof turn.content === "string"
+        );
+      const validCheckpoint =
+        parsed &&
+        typeof parsed === "object" &&
+        !Array.isArray(parsed) &&
+        !parsed.gameOver &&
+        typeof parsed.gameId === "string" &&
+        validHistory &&
+        MISSIONS.some((mission) => mission.id === parsed.missionId) &&
+        Array.isArray(parsed.redFlagsFound) &&
+        parsed.redFlagsFound.every((id) => RED_FLAG_MAP[id]) &&
+        parsed.flagEvidenceQuotes &&
+        typeof parsed.flagEvidenceQuotes === "object" &&
+        !Array.isArray(parsed.flagEvidenceQuotes) &&
+        Object.entries(parsed.flagEvidenceQuotes).every(
+          ([id, quote]) => RED_FLAG_MAP[id] && typeof quote === "string"
+        ) &&
+        Array.isArray(parsed.mistakesLog) &&
+        parsed.mistakesLog.every((item) => typeof item === "string") &&
+        Array.isArray(parsed.usedActions) &&
+        parsed.usedActions.every((action) => Object.hasOwn(ACTION_LABELS, action)) &&
+        Number.isFinite(parsed.score) &&
+        parsed.score >= 0 &&
+        parsed.score <= 100 &&
+        Number.isFinite(parsed.pressure) &&
+        parsed.pressure >= 0 &&
+        parsed.pressure <= 100 &&
+        Number.isSafeInteger(parsed.turns) &&
+        parsed.turns >= 0 &&
+        Number.isSafeInteger(parsed.elapsedSeconds) && parsed.elapsedSeconds >= 0;
+      if (!validCheckpoint) {
+        localStorage.removeItem(SAVE_GAME_KEY);
+        return null;
+      }
       return parsed;
     } catch {
       return null;
@@ -447,6 +529,7 @@ const USE_MOCK = false;
   function goToScreen(screenName) {
     const prev = state.currentScreen;
     if (prev !== screenName) {
+      if (prev.startsWith("settings-")) AUDIO.stopPreviews();
       state.previousScreen = prev;
       if (!prev.startsWith("settings-")) {
         state.returnFromSettings = prev;
@@ -462,7 +545,11 @@ const USE_MOCK = false;
     });
 
     if (screenName !== "call") {
+      stopCallTimer();
       els.pressureVignette.className = "pressure-vignette";
+    } else {
+      setControlsDisabled(state.inFlight || state.gameOver);
+      startCallTimer();
     }
 
     if (screenName === "ringing") {
@@ -471,9 +558,9 @@ const USE_MOCK = false;
       AUDIO.stopRingtone();
     }
 
-    if (["menu", "missions", "briefing", "rules", "how-to-play", "profile", "achievements", "credits"].includes(screenName)) {
+    if (AMBIENCE_SCREENS.includes(screenName)) {
       AUDIO.startAmbience();
-    } else if (screenName === "call") {
+    } else {
       AUDIO.stopAmbience();
     }
 
@@ -749,6 +836,7 @@ const USE_MOCK = false;
   function setControlsDisabled(disabled) {
     els.chatInput.disabled = disabled;
     els.sendBtn.disabled = disabled;
+    els.callSaveExitBtn.disabled = disabled;
     els.actionButtons.forEach((btn) => {
       btn.disabled = disabled;
     });
@@ -873,7 +961,10 @@ const USE_MOCK = false;
       return;
     }
     els.hintBanner.classList.remove("hidden");
-    if (state.pressure >= 75) {
+    if (state.settings.gameplay.difficulty === "recruit") {
+      els.hintBanner.textContent =
+        "Guided Hint: Never share an OTP, PIN, Aadhaar, or money. Challenge the caller and choose Verify or Report 1930.";
+    } else if (state.pressure >= 75) {
       els.hintBanner.textContent =
         "Tactical Hint: Pressure is critical! Never pay ₹49,000 or share an OTP—press [1] Hang up, [2] Verify, or [3] Report 1930.";
     } else if (state.redFlagsFound.length >= 2) {
@@ -1438,7 +1529,6 @@ const USE_MOCK = false;
   async function startCallFromRinging() {
     resetRunState();
     goToScreen("call");
-    startCallTimer();
     await fetchStats();
     await handleTurn({ message: "", action: null, reset: true });
   }
@@ -1474,7 +1564,6 @@ const USE_MOCK = false;
     updateMeters(state.pressure, state.score, state.pressure);
     updateRedFlagsList(state.redFlagsFound, []);
     goToScreen("call");
-    startCallTimer();
     fetchStats();
   }
 
@@ -1499,6 +1588,9 @@ const USE_MOCK = false;
       updateAndSaveSettings((s) => {
         s.audio.muteAll = !s.audio.muteAll;
       });
+      if (!state.settings.audio.muteAll && AMBIENCE_SCREENS.includes(state.currentScreen)) {
+        AUDIO.startAmbience();
+      }
     });
 
     els.hudRulesBtn.addEventListener("click", () => {
