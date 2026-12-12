@@ -1,0 +1,115 @@
+[
+  {
+    "id": "fake_authority",
+    "label": "Fake CBI / Police Authority",
+    "keywords": [
+      "cbi",
+      "central bureau",
+      "cyber crime",
+      "inspector",
+      "police officer",
+      "narcotics",
+      "customs"
+    ],
+    "explanation": "Real CBI and police officers never conduct official interrogations or arrests over phone or video calls."
+  },
+  {
+    "id": "digital_arrest",
+    "label": "Threat of \"Digital Arrest\"",
+    "keywords": [
+      "digital arrest",
+      "under arrest",
+      "house arrest",
+      "do not disconnect",
+      "stay on the call",
+      "keep camera on",
+      "surveillance"
+    ],
+    "explanation": "\"Digital arrest\" does not exist under Indian law; no agency can legally detain you over a call."
+  },
+  {
+    "id": "fake_case_number",
+    "label": "Fabricated Case / Warrant",
+    "keywords": [
+      "case number",
+      "fir",
+      "warrant",
+      "aadhaar",
+      "parcel",
+      "money laundering",
+      "drugs"
+    ],
+    "explanation": "Scammers invent fake FIRs, Aadhaar misuse, or seized parcel cases to cause panic before you can think."
+  },
+  {
+    "id": "secrecy_isolation",
+    "label": "Demanding Secrecy (\"Don't Tell Anyone\")",
+    "keywords": [
+      "don't tell anyone",
+      "do not tell anyone",
+      "tell no one",
+      "keep this secret",
+      "confidential",
+      "do not inform",
+      "nobody should know"
+    ],
+    "explanation": "Forbidding you from telling family or local police is a manipulation tactic to isolate you from help."
+  },
+  {
+    "id": "urgent_arrest_threat",
+    "label": "Extreme Urgency & Arrest Threats",
+    "keywords": [
+      "immediately",
+      "right now",
+      "within minutes",
+      "police team",
+      "freeze your account",
+      "jail",
+      "arrested today"
+    ],
+    "explanation": "Fake countdowns and threats of immediate jail or frozen accounts push victims to obey without verifying."
+  },
+  {
+    "id": "upi_transfer_demand",
+    "label": "UPI / Money Transfer Demand",
+    "keywords": [
+      "upi",
+      "transfer",
+      "send money",
+      "verification fee",
+      "security deposit",
+      "clearance",
+      "fine",
+      "pay"
+    ],
+    "explanation": "Government and law enforcement agencies never ask citizens to transfer money via UPI to clear a case."
+  },
+  {
+    "id": "otp_data_harvest",
+    "label": "Asking for OTP or Sensitive Details",
+    "keywords": [
+      "otp",
+      "one time password",
+      "pin",
+      "cvv",
+      "bank details",
+      "aadhaar number",
+      "share the code"
+    ],
+    "explanation": "No genuine officer will ever ask for your OTP, PIN, or banking credentials over a call."
+  },
+  {
+    "id": "blocking_verification",
+    "label": "Intimidating Against Verification",
+    "keywords": [
+      "no time to verify",
+      "cannot verify",
+      "questioning an officer",
+      "obstructing",
+      "contempt",
+      "do not hang up",
+      "consequences"
+    ],
+    "explanation": "Real officials allow independent verification through official websites or your nearest police station."
+  }
+]
