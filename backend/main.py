@@ -104,15 +104,22 @@ class StatsResponse(BaseModel):
     latency_ms: float
 
 
+SYSTEM_PROMPT_SUFFIX = (
+    "Never repeat a previous sentence. Always respond directly to what "
+    "the player just said or did, in 1-2 short sentences."
+)
+
+
 def load_system_prompt() -> str:
     """Read the system prompt from disk on every request, falling back if absent."""
+    base_prompt = FALLBACK_SYSTEM_PROMPT
     try:
         content = PROMPT_PATH.read_text(encoding="utf-8").strip()
         if content:
-            return content
+            base_prompt = content
     except OSError:
         pass
-    return FALLBACK_SYSTEM_PROMPT
+    return f"{base_prompt}\n\n{SYSTEM_PROMPT_SUFFIX}"
 
 
 def build_phi3_prompt(
@@ -131,6 +138,10 @@ def build_phi3_prompt(
 def make_generation_config() -> ov_genai.GenerationConfig:
     """Create the OpenVINO GenAI generation config for Phi-3 chat replies."""
     config = ov_genai.GenerationConfig()
+    config.do_sample = True
+    config.temperature = 0.8
+    config.top_p = 0.9
+    config.repetition_penalty = 1.15
     config.max_new_tokens = 80
     config.stop_strings = {"<|end|>", "<|user|>"}
     config.include_stop_str_in_output = False
