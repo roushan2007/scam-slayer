@@ -1,0 +1,19 @@
+{
+  "prompt": "Who are you?",
+  "max_new_tokens": 64,
+  "timestamp": "2026-12-12T18:12:15.188354+00:00",
+  "results": [
+    {
+      "device": "CPU",
+      "ttft_ms": 270.06,
+      "tokens_per_sec": 11.23,
+      "total_ms": 5881.54
+    },
+    {
+      "device": "GPU",
+      "ttft_ms": 142.43,
+      "tokens_per_sec": 13.43,
+      "total_ms": 4835.16
+    }
+  ]
+}
