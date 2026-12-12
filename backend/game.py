@@ -1,4 +1,4 @@
-"""Keyword-rule game engine for Scam Slayer (English and Hindi-English)."""
+"""Single-session keyword-rule game engine aligned with frontend/app.js."""
 
 from __future__ import annotations
 
@@ -14,6 +14,8 @@ GameOutcome = Literal["win", "lose"] | None
 PlayerAction = Literal["hang_up", "verify", "report", "waste_time"]
 
 MAX_TURNS = 10
+INITIAL_SCORE = 50
+INITIAL_PRESSURE = 0
 RED_FLAGS_PATH = Path(__file__).resolve().parent.parent / "docs" / "red_flags.json"
 
 _DEFAULT_FLAG_IDS: tuple[str, ...] = (
@@ -133,7 +135,6 @@ def _load_flag_rules() -> tuple[tuple[str, re.Pattern[str]], ...]:
         all_keywords = list(dict.fromkeys([*base_keywords, *extra_keywords]))
         if not all_keywords:
             continue
-        # Longest phrases first so multi-word matches precede shorter tokens.
         all_keywords.sort(key=len, reverse=True)
         pattern = re.compile(
             "|".join(_keyword_to_regex(kw) for kw in all_keywords),
@@ -147,133 +148,77 @@ def _load_flag_rules() -> tuple[tuple[str, re.Pattern[str]], ...]:
 SCAMMER_FLAG_RULES: tuple[tuple[str, re.Pattern[str]], ...] = _load_flag_rules()
 ALL_FLAG_IDS: tuple[str, ...] = tuple(flag_id for flag_id, _ in SCAMMER_FLAG_RULES)
 
-_OTP_NUMBER_RE = re.compile(r"\b\d{4,8}\b")
-
-_CREDENTIAL_MISTAKE_RE = re.compile(
-    r"\b(?:card number|debit card|credit card|cvv|pin|atm pin|account number|khata number|aadhaa?r (?:number|no))\b",
+_OTP_NUMBER_RE = re.compile(r"\b\d{4,6}\b")
+_PAYMENT_COMPLIANCE_RE = re.compile(
+    r"\b(?:"
+    r"i will pay|i'll pay|will pay|going to pay|pay kar raha|pay kar rahi|pay karunga|pay karungi|"
+    r"sending money|sending the money|send money|paise bhej raha|paise bhej rahi|bhej raha hu|bhej rahi hu|"
+    r"transferring|i will transfer|i'll transfer|transfer kar raha|transfer kar rahi"
+    r")\b",
     re.IGNORECASE,
 )
-
-_COMPLIANCE_MISTAKE_RE = re.compile(
-    r"\b(?:ok i will install|i will install|i'll install|install kar raha|install kar liya|i clicked|clicked the link|click kar diya|i will pay|i'll pay|pay kar raha|i will transfer|sending money|paise bhej raha|bhej raha hu|bhej rahi hu)\b",
-    re.IGNORECASE,
-)
-
-GOOD_MOVE_RULES: tuple[tuple[str, bool, re.Pattern[str]], ...] = (
-    (
-        "hang_up",
-        True,
-        re.compile(
-            r"\b(?:hang(?:ing)? up|hung up|disconnect(?:ing)?|phone kaat\w*|call kaat\w*|phone rakh\w*|rakh raha|kaat raha)\b",
-            re.IGNORECASE,
-        ),
-    ),
-    (
-        "call_1930",
-        True,
-        re.compile(r"\b(?:call 1930|dial 1930|1930)\b", re.IGNORECASE),
-    ),
-    (
-        "cybercrime",
-        False,
-        re.compile(r"\b(?:cyber ?crime|cyber cell|cyber police)\b", re.IGNORECASE),
-    ),
-    (
-        "call_out_scam",
-        False,
-        re.compile(
-            r"\b(?:this is a scam|scam|scammer|fraud|fake officer|fake cbi|nakli|dhokha)\b",
-            re.IGNORECASE,
-        ),
-    ),
-    (
-        "verify",
-        False,
-        re.compile(
-            r"\b(?:i will verify|verify|confirm karunga|confirm karungi|check karunga)\b",
-            re.IGNORECASE,
-        ),
-    ),
-    (
-        "call_bank",
-        False,
-        re.compile(
-            r"\b(?:call the bank|visit the bank|bank se baat|bank jaunga|bank jaungi)\b",
-            re.IGNORECASE,
-        ),
-    ),
-    (
-        "police_station",
-        False,
-        re.compile(
-            r"\b(?:police station|nearest police|thana|thane)\b",
-            re.IGNORECASE,
-        ),
-    ),
-)
-
-_ACTION_WIN_BONUSES: dict[str, int] = {
-    "hang_up": 10,
-    "verify": 12,
-    "report": 15,
-}
 
 _ACTION_CLOSING_LINES: dict[str, str] = {
     "hang_up": "Hello? Do not disconnect right now! If you hang up, the arrest warrant activates—",
-    "verify": "You cannot verify this at a local police station! Wait, why are you dialing—",
     "report": "Stop! Do not report this case number to 1930! Listen to me—",
 }
-
-_CLOSING_WIN_HANGUP = (
-    "Wait—do not disconnect! If you hang up or call 1930, the arrest warrant activates immediately—"
-)
-_CLOSING_WIN_TURNS = (
-    "Enough! You keep stalling and refusing to cooperate—our local unit is closing this call now."
-)
-_CLOSING_LOST = (
+_CLOSING_LOST_COMPLIED = (
     "Good, stay right on the line and follow my next instructions—your verification is now in progress."
 )
+_CLOSING_LOST_PRESSURE = (
+    "Your time is completely up! Our team is freezing your accounts and dispatching a unit right now."
+)
+_CLOSING_LOST_TURNS = (
+    "You have stalled long enough! An arrest warrant is now issued and local police are on the way."
+)
 
-WASTE_TIME_PROMPT = "Please explain again, I am confused."
 OPENING_CALL_PROMPT = "Hello?"
+VERIFY_PROMPT = "I will verify your identity with the official police station first."
+WASTE_TIME_PROMPT = "Please explain again, I am confused."
 
 
 @dataclass
 class GameState:
-    """Mutable per-game session state."""
+    """In-memory state for the active game session."""
 
-    game_id: str
-    score: int = 100
+    score: int = INITIAL_SCORE
+    pressure: int = INITIAL_PRESSURE
     turns: int = 0
-    pressure: int = 0
     flags_found: list[str] = field(default_factory=list)
     status: GameStatus = "playing"
+    last_reply: str = ""
 
 
-@dataclass(frozen=True)
-class PlayerCheckResult:
-    """Outcome of evaluating a single player message."""
-
-    score_delta: int
-    serious_mistake: bool
-    win_move: bool
-
-
-GAMES: dict[str, GameState] = {}
-_GAMES_LOCK = threading.Lock()
+STATE = GameState()
+_STATE_LOCK = threading.Lock()
 
 
 def _clamp(value: int, low: int = 0, high: int = 100) -> int:
     return max(low, min(high, value))
 
 
-def _update_pressure(state: GameState) -> None:
-    computed = _clamp(state.turns * 8 + len(state.flags_found) * 10)
-    state.pressure = max(state.pressure, computed)
+def _reset_state_locked() -> None:
+    STATE.score = INITIAL_SCORE
+    STATE.pressure = INITIAL_PRESSURE
+    STATE.turns = 0
+    STATE.flags_found = []
+    STATE.status = "playing"
+    STATE.last_reply = ""
+
+
+def _snapshot_locked() -> GameState:
+    return GameState(
+        score=STATE.score,
+        pressure=STATE.pressure,
+        turns=STATE.turns,
+        flags_found=list(STATE.flags_found),
+        status=STATE.status,
+        last_reply=STATE.last_reply,
+    )
 
 
 def outcome_for(status: GameStatus) -> GameOutcome:
-    """Map internal game status to frontend outcome ('win' | 'lose' | None)."""
+    """Map internal status to frontend outcome ('win' | 'lose' | None)."""
     if status == "won":
         return "win"
     if status == "lost":
@@ -295,147 +240,107 @@ def detect_scammer_flags(reply: str) -> list[str]:
     ]
 
 
-def evaluate_player_message(message: str) -> PlayerCheckResult:
-    """Score player mistakes and good moves in a single message."""
-    delta = 0
-    serious_mistake = False
-    win_move = False
-
-    # Exclude 1930 (India's Cyber Crime Helpline) from OTP-number detection.
-    shared_numbers = [
-        num for num in _OTP_NUMBER_RE.findall(message) if num != "1930"
-    ]
-    if shared_numbers:
-        delta -= 40
-        serious_mistake = True
-
-    if _CREDENTIAL_MISTAKE_RE.search(message):
-        delta -= 40
-        serious_mistake = True
-
-    if _COMPLIANCE_MISTAKE_RE.search(message):
-        delta -= 30
-        serious_mistake = True
-
-    for _, is_win, pattern in GOOD_MOVE_RULES:
-        if pattern.search(message):
-            delta += 10
-            if is_win:
-                win_move = True
-
-    return PlayerCheckResult(
-        score_delta=delta,
-        serious_mistake=serious_mistake,
-        win_move=win_move,
-    )
-
-
-def closing_line_for(
-    status: GameStatus,
-    *,
-    via_win_move: bool = False,
-    action: PlayerAction | None = None,
-) -> str:
-    """Return a short in-character closing line when the game ends."""
-    if action in _ACTION_CLOSING_LINES:
-        return _ACTION_CLOSING_LINES[action]
-    if status == "won":
-        return _CLOSING_WIN_HANGUP if via_win_move else _CLOSING_WIN_TURNS
-    return _CLOSING_LOST
+def _is_player_lose_message(message: str) -> bool:
+    """Return True if the player shared a 4-6 digit code or agreed to pay/transfer."""
+    shared_codes = [num for num in _OTP_NUMBER_RE.findall(message) if num != "1930"]
+    if shared_codes:
+        return True
+    return bool(_PAYMENT_COMPLIANCE_RE.search(message))
 
 
 def process_player_turn(
-    game_id: str,
     message: str,
     *,
+    history_empty: bool,
     action: PlayerAction | None = None,
-    reset: bool = False,
 ) -> tuple[GameState, bool, str | None, str]:
-    """Apply player rules or actions for a turn.
+    """Evaluate turn/action rules against the single in-memory game state.
 
-    Returns (state, should_call_llm, closing_reply, model_message).
+    Returns (state_snapshot, should_call_llm, closing_reply, model_message).
     """
     trimmed = message.strip()
 
-    with _GAMES_LOCK:
-        # Empty message with no action opens a brand-new call.
-        if not trimmed and action is None:
-            state = GameState(game_id=game_id)
-            GAMES[game_id] = state
-            return state, True, None, OPENING_CALL_PROMPT
+    with _STATE_LOCK:
+        if history_empty:
+            _reset_state_locked()
 
-        if reset or game_id not in GAMES:
-            GAMES[game_id] = GameState(game_id=game_id)
-        state = GAMES[game_id]
+        # Empty message + empty history + no action opens a new call without counting a turn.
+        if not trimmed and history_empty and action is None:
+            return _snapshot_locked(), True, None, OPENING_CALL_PROMPT
 
-        if state.status != "playing":
-            return state, False, closing_line_for(state.status), trimmed
+        if STATE.status != "playing":
+            closing = STATE.last_reply or _CLOSING_LOST_TURNS
+            return _snapshot_locked(), False, closing, trimmed
 
-        if action in _ACTION_WIN_BONUSES:
-            state.turns += 1
-            state.score = _clamp(state.score + _ACTION_WIN_BONUSES[action])
-            state.status = "won"
-            _update_pressure(state)
-            return state, False, closing_line_for("won", action=action), trimmed
+        if action in ("hang_up", "report"):
+            STATE.turns += 1
+            STATE.score = _clamp(STATE.score + 30)
+            STATE.status = "won"
+            closing = _ACTION_CLOSING_LINES[action]
+            STATE.last_reply = closing
+            return _snapshot_locked(), False, closing, trimmed
 
-        if action == "waste_time":
-            state.turns += 1
-            state.score = _clamp(state.score + 5)
-            _update_pressure(state)
-            return state, True, None, WASTE_TIME_PROMPT
+        if action == "verify":
+            STATE.turns += 1
+            STATE.score = _clamp(STATE.score + 10)
+            STATE.pressure = _clamp(STATE.pressure + 15)
+            model_msg = trimmed or VERIFY_PROMPT
+        elif action == "waste_time":
+            STATE.turns += 1
+            STATE.score = _clamp(STATE.score + 5)
+            STATE.pressure = _clamp(STATE.pressure + 20)
+            model_msg = WASTE_TIME_PROMPT
+        else:
+            STATE.turns += 1
+            STATE.pressure = _clamp(STATE.pressure + 12)
+            model_msg = trimmed
 
-        check = evaluate_player_message(trimmed)
-        state.turns += 1
-        state.score = _clamp(state.score + check.score_delta)
+            if _is_player_lose_message(trimmed):
+                STATE.status = "lost"
+                STATE.last_reply = _CLOSING_LOST_COMPLIED
+                return _snapshot_locked(), False, _CLOSING_LOST_COMPLIED, model_msg
 
-        if check.serious_mistake or state.score <= 0:
-            state.status = "lost"
-            _update_pressure(state)
-            return state, False, closing_line_for("lost"), trimmed
+        if STATE.pressure >= 100:
+            STATE.status = "lost"
+            STATE.last_reply = _CLOSING_LOST_PRESSURE
+            return _snapshot_locked(), False, _CLOSING_LOST_PRESSURE, model_msg
 
-        if check.win_move:
-            state.status = "won"
-            _update_pressure(state)
-            return state, False, closing_line_for("won", via_win_move=True), trimmed
+        if STATE.turns >= MAX_TURNS:
+            STATE.status = "lost"
+            STATE.last_reply = _CLOSING_LOST_TURNS
+            return _snapshot_locked(), False, _CLOSING_LOST_TURNS, model_msg
 
-        if state.turns >= MAX_TURNS and state.score > 0:
-            state.status = "won"
-            _update_pressure(state)
-            return state, False, closing_line_for("won", via_win_move=False), trimmed
-
-        _update_pressure(state)
-        return state, True, None, trimmed
+        return _snapshot_locked(), True, None, model_msg
 
 
-def record_scammer_flags(game_id: str, reply: str) -> GameState:
-    """Detect red flags in the scammer reply, update pressure, and store unique IDs."""
+def record_scammer_reply(reply: str) -> GameState:
+    """Detect new red flags in reply, award +5 score per new flag, and store reply."""
     detected = detect_scammer_flags(reply)
-    with _GAMES_LOCK:
-        state = GAMES.setdefault(game_id, GameState(game_id=game_id))
+    with _STATE_LOCK:
+        new_count = 0
         for flag_id in detected:
-            if flag_id not in state.flags_found:
-                state.flags_found.append(flag_id)
-        _update_pressure(state)
-        return state
+            if flag_id not in STATE.flags_found:
+                STATE.flags_found.append(flag_id)
+                new_count += 1
+        if new_count:
+            STATE.score = _clamp(STATE.score + 5 * new_count)
+        STATE.last_reply = reply
+        return _snapshot_locked()
 
 
-def get_game_summary(game_id: str) -> dict[str, object] | None:
-    """Return debrief summary (caught vs missed flags, score, outcome, pressure)."""
-    with _GAMES_LOCK:
-        state = GAMES.get(game_id)
-        if state is None:
-            return None
-        caught = list(state.flags_found)
-        missed = missed_flags_for(caught)
-        return {
-            "game_id": state.game_id,
-            "score": state.score,
-            "status": state.status,
-            "outcome": outcome_for(state.status),
-            "pressure": state.pressure,
-            "game_over": state.status != "playing",
-            "turns": state.turns,
-            "flags_caught": caught,
-            "flags_missed": missed,
-            "missed_flags": list(missed),
-        }
+def get_summary() -> dict[str, object]:
+    """Return summary fields matching /chat plus turns."""
+    with _STATE_LOCK:
+        snap = _snapshot_locked()
+    missed = missed_flags_for(snap.flags_found)
+    return {
+        "reply": snap.last_reply,
+        "red_flags_found": snap.flags_found,
+        "missed_flags": missed,
+        "score": snap.score,
+        "pressure": snap.pressure,
+        "game_over": snap.status != "playing",
+        "outcome": outcome_for(snap.status),
+        "status": snap.status,
+        "turns": snap.turns,
+    }

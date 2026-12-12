@@ -22,22 +22,22 @@ try:
         GameOutcome,
         GameStatus,
         PlayerAction,
-        get_game_summary,
+        get_summary,
         missed_flags_for,
         outcome_for,
         process_player_turn,
-        record_scammer_flags,
+        record_scammer_reply,
     )
 except ImportError:
     from game import (
         GameOutcome,
         GameStatus,
         PlayerAction,
-        get_game_summary,
+        get_summary,
         missed_flags_for,
         outcome_for,
         process_player_turn,
-        record_scammer_flags,
+        record_scammer_reply,
     )
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -67,8 +67,6 @@ class ChatRequest(BaseModel):
     message: str = ""
     history: list[ChatMessage] = Field(default_factory=list)
     action: PlayerAction | None = None
-    game_id: str = "default"
-    reset: bool = False
 
 
 class ChatResponse(BaseModel):
@@ -80,24 +78,22 @@ class ChatResponse(BaseModel):
     score: int
     pressure: int
     game_over: bool
-    status: GameStatus
     outcome: GameOutcome
-    game_id: str
+    status: GameStatus
 
 
 class SummaryResponse(BaseModel):
     """Response payload for GET /summary."""
 
-    game_id: str
+    reply: str
+    red_flags_found: list[str]
+    missed_flags: list[str]
     score: int
-    status: GameStatus
-    outcome: GameOutcome
     pressure: int
     game_over: bool
+    outcome: GameOutcome
+    status: GameStatus
     turns: int
-    flags_caught: list[str]
-    flags_missed: list[str]
-    missed_flags: list[str]
 
 
 class StatsResponse(BaseModel):
@@ -173,7 +169,6 @@ app.add_middleware(
 def _build_chat_response(
     *,
     reply: str,
-    game_id: str,
     flags_found: list[str],
     score: int,
     pressure: int,
@@ -186,27 +181,23 @@ def _build_chat_response(
         score=score,
         pressure=pressure,
         game_over=status != "playing",
-        status=status,
         outcome=outcome_for(status),
-        game_id=game_id,
+        status=status,
     )
 
 
 @app.post("/chat", response_model=ChatResponse)
 def chat(request: ChatRequest) -> ChatResponse:
     """Evaluate player rules/actions and generate the next scammer reply via OpenVINO GenAI."""
-    game_id = request.game_id.strip() or "default"
     state, should_call_llm, closing_reply, model_message = process_player_turn(
-        game_id,
         request.message,
+        history_empty=len(request.history) == 0,
         action=request.action,
-        reset=request.reset,
     )
 
     if not should_call_llm:
         return _build_chat_response(
             reply=closing_reply or "",
-            game_id=game_id,
             flags_found=state.flags_found,
             score=state.score,
             pressure=state.pressure,
@@ -236,11 +227,10 @@ def chat(request: ChatRequest) -> ChatResponse:
             "latency_ms": round(latency_ms, 2),
         }
 
-    state = record_scammer_flags(game_id, reply)
+    state = record_scammer_reply(reply)
 
     return _build_chat_response(
         reply=reply,
-        game_id=game_id,
         flags_found=state.flags_found,
         score=state.score,
         pressure=state.pressure,
@@ -249,13 +239,9 @@ def chat(request: ChatRequest) -> ChatResponse:
 
 
 @app.get("/summary", response_model=SummaryResponse)
-def summary(game_id: str = "default") -> SummaryResponse:
-    """Return caught vs missed red flags and final score for the debrief screen."""
-    normalized_id = game_id.strip() or "default"
-    game_summary = get_game_summary(normalized_id)
-    if game_summary is None:
-        raise HTTPException(status_code=404, detail=f"Game '{normalized_id}' not found.")
-    return SummaryResponse(**game_summary)
+def summary() -> SummaryResponse:
+    """Return current game summary fields plus turns for the debrief screen."""
+    return SummaryResponse(**get_summary())
 
 
 @app.get("/stats", response_model=StatsResponse)
