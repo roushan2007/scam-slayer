@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import json
 import os
 import threading
 import time
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 os.environ["OPENVINO_TELEMETRY_OPTOUT"] = "1"
 
+import openvino as ov
 import openvino_genai as ov_genai
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,28 +25,32 @@ try:
         GameOutcome,
         GameStatus,
         PlayerAction,
-        get_game_summary,
+        get_summary,
         missed_flags_for,
         outcome_for,
         process_player_turn,
-        record_scammer_flags,
+        record_scammer_reply,
     )
 except ImportError:
     from game import (
         GameOutcome,
         GameStatus,
         PlayerAction,
-        get_game_summary,
+        get_summary,
         missed_flags_for,
         outcome_for,
         process_player_turn,
-        record_scammer_flags,
+        record_scammer_reply,
     )
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 MODEL_DIR = ROOT_DIR / "models" / "phi3"
 PROMPT_PATH = ROOT_DIR / "docs" / "prompt_digital_arrest.md"
 FRONTEND_DIR = ROOT_DIR / "frontend"
+BENCHMARK_RESULTS_PATH = Path(__file__).resolve().parent / "benchmark_results.json"
+BENCHMARK_DEVICES: tuple[str, ...] = ("CPU", "GPU")
+BENCHMARK_PROMPT_TEXT = "Who are you?"
+BENCHMARK_MAX_NEW_TOKENS = 64
 
 FALLBACK_SYSTEM_PROMPT = (
     "You are Inspector Rajesh Verma, a fake CBI officer conducting a digital "
@@ -67,8 +74,6 @@ class ChatRequest(BaseModel):
     message: str = ""
     history: list[ChatMessage] = Field(default_factory=list)
     action: PlayerAction | None = None
-    game_id: str = "default"
-    reset: bool = False
 
 
 class ChatResponse(BaseModel):
@@ -80,24 +85,22 @@ class ChatResponse(BaseModel):
     score: int
     pressure: int
     game_over: bool
-    status: GameStatus
     outcome: GameOutcome
-    game_id: str
+    status: GameStatus
 
 
 class SummaryResponse(BaseModel):
     """Response payload for GET /summary."""
 
-    game_id: str
+    reply: str
+    red_flags_found: list[str]
+    missed_flags: list[str]
     score: int
-    status: GameStatus
-    outcome: GameOutcome
     pressure: int
     game_over: bool
+    outcome: GameOutcome
+    status: GameStatus
     turns: int
-    flags_caught: list[str]
-    flags_missed: list[str]
-    missed_flags: list[str]
 
 
 class StatsResponse(BaseModel):
@@ -108,15 +111,29 @@ class StatsResponse(BaseModel):
     latency_ms: float
 
 
+class DevicesResponse(BaseModel):
+    """Response payload for GET /devices."""
+
+    available_devices: list[str]
+    current_device: str
+
+
+SYSTEM_PROMPT_SUFFIX = (
+    "Never repeat a previous sentence. Always respond directly to what "
+    "the player just said or did, in 1-2 short sentences."
+)
+
+
 def load_system_prompt() -> str:
     """Read the system prompt from disk on every request, falling back if absent."""
+    base_prompt = FALLBACK_SYSTEM_PROMPT
     try:
         content = PROMPT_PATH.read_text(encoding="utf-8").strip()
         if content:
-            return content
+            base_prompt = content
     except OSError:
         pass
-    return FALLBACK_SYSTEM_PROMPT
+    return f"{base_prompt}\n\n{SYSTEM_PROMPT_SUFFIX}"
 
 
 def build_phi3_prompt(
@@ -132,14 +149,71 @@ def build_phi3_prompt(
     return "".join(parts)
 
 
-def make_generation_config() -> ov_genai.GenerationConfig:
-    """Create the OpenVINO GenAI generation config for Phi-3 chat replies."""
+def make_generation_config(
+    *,
+    max_new_tokens: int = 80,
+    do_sample: bool = True,
+) -> ov_genai.GenerationConfig:
+    """Create the OpenVINO GenAI generation config for Phi-3 inference."""
     config = ov_genai.GenerationConfig()
-    config.max_new_tokens = 80
+    config.do_sample = do_sample
+    if do_sample:
+        config.temperature = 0.8
+        config.top_p = 0.9
+    config.repetition_penalty = 1.15
+    config.max_new_tokens = max_new_tokens
     config.stop_strings = {"<|end|>", "<|user|>"}
     config.include_stop_str_in_output = False
     config.apply_chat_template = False
     return config
+
+
+def _benchmark_device(
+    pipelines: dict[str, ov_genai.LLMPipeline],
+    device: str,
+    prompt: str,
+    config: ov_genai.GenerationConfig,
+    available_devices: set[str] | None = None,
+) -> dict[str, Any]:
+    """Lazily load pipeline for device, run warm-up + timed generation, and return metrics."""
+    pipeline = pipelines.get(device)
+    if pipeline is None:
+        if available_devices is not None and device not in available_devices:
+            return {"device": device, "error": "not supported"}
+        try:
+            pipeline = ov_genai.LLMPipeline(str(MODEL_DIR), device)
+            pipelines[device] = pipeline
+        except Exception:
+            return {"device": device, "error": "not supported"}
+
+    try:
+        # Warm-up generation avoids counting first-run kernel/cache overhead.
+        pipeline.generate([prompt], config)
+
+        start = time.perf_counter()
+        result = pipeline.generate([prompt], config)
+        total_ms = (time.perf_counter() - start) * 1000.0
+    except Exception:
+        return {"device": device, "error": "not supported"}
+
+    metrics = result.perf_metrics
+    return {
+        "device": device,
+        "ttft_ms": round(float(metrics.get_ttft().mean), 2),
+        "tokens_per_sec": round(float(metrics.get_throughput().mean), 2),
+        "total_ms": round(total_ms, 2),
+    }
+
+
+def _load_saved_benchmark() -> dict[str, Any] | None:
+    """Read last saved benchmark results from disk if present."""
+    try:
+        data = json.loads(BENCHMARK_RESULTS_PATH.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return data
+    except (OSError, json.JSONDecodeError):
+        pass
+    return None
 
 
 @asynccontextmanager
@@ -151,7 +225,9 @@ async def lifespan(app: FastAPI):
 
     app.state.device = device
     app.state.pipeline = ov_genai.LLMPipeline(str(MODEL_DIR), device)
+    app.state.pipelines = {device: app.state.pipeline}
     app.state.pipeline_lock = threading.Lock()
+    app.state.benchmark_results = _load_saved_benchmark()
     app.state.stats = {
         "device": device,
         "tokens_per_sec": 0.0,
@@ -173,7 +249,6 @@ app.add_middleware(
 def _build_chat_response(
     *,
     reply: str,
-    game_id: str,
     flags_found: list[str],
     score: int,
     pressure: int,
@@ -186,27 +261,23 @@ def _build_chat_response(
         score=score,
         pressure=pressure,
         game_over=status != "playing",
-        status=status,
         outcome=outcome_for(status),
-        game_id=game_id,
+        status=status,
     )
 
 
 @app.post("/chat", response_model=ChatResponse)
 def chat(request: ChatRequest) -> ChatResponse:
     """Evaluate player rules/actions and generate the next scammer reply via OpenVINO GenAI."""
-    game_id = request.game_id.strip() or "default"
     state, should_call_llm, closing_reply, model_message = process_player_turn(
-        game_id,
         request.message,
+        history_empty=len(request.history) == 0,
         action=request.action,
-        reset=request.reset,
     )
 
     if not should_call_llm:
         return _build_chat_response(
             reply=closing_reply or "",
-            game_id=game_id,
             flags_found=state.flags_found,
             score=state.score,
             pressure=state.pressure,
@@ -236,11 +307,10 @@ def chat(request: ChatRequest) -> ChatResponse:
             "latency_ms": round(latency_ms, 2),
         }
 
-    state = record_scammer_flags(game_id, reply)
+    state = record_scammer_reply(reply)
 
     return _build_chat_response(
         reply=reply,
-        game_id=game_id,
         flags_found=state.flags_found,
         score=state.score,
         pressure=state.pressure,
@@ -249,13 +319,9 @@ def chat(request: ChatRequest) -> ChatResponse:
 
 
 @app.get("/summary", response_model=SummaryResponse)
-def summary(game_id: str = "default") -> SummaryResponse:
-    """Return caught vs missed red flags and final score for the debrief screen."""
-    normalized_id = game_id.strip() or "default"
-    game_summary = get_game_summary(normalized_id)
-    if game_summary is None:
-        raise HTTPException(status_code=404, detail=f"Game '{normalized_id}' not found.")
-    return SummaryResponse(**game_summary)
+def summary() -> SummaryResponse:
+    """Return current game summary fields plus turns for the debrief screen."""
+    return SummaryResponse(**get_summary())
 
 
 @app.get("/stats", response_model=StatsResponse)
@@ -267,6 +333,68 @@ def stats() -> StatsResponse:
         {"device": os.getenv("DEVICE", "GPU").strip().upper() or "GPU", "tokens_per_sec": 0.0, "latency_ms": 0.0},
     )
     return StatsResponse(**current_stats)
+
+
+@app.get("/devices", response_model=DevicesResponse)
+def devices() -> DevicesResponse:
+    """Return OpenVINO available devices and the active game inference device."""
+    available = list(ov.Core().available_devices)
+    current = getattr(
+        app.state,
+        "device",
+        os.getenv("DEVICE", "GPU").strip().upper() or "GPU",
+    )
+    return DevicesResponse(available_devices=available, current_device=current)
+
+
+@app.post("/benchmark")
+def run_benchmark() -> dict[str, Any]:
+    """Benchmark CPU and GPU on the same fixed Phi-3 prompt and persist results."""
+    lock: threading.Lock | None = getattr(app.state, "pipeline_lock", None)
+    pipelines: dict[str, ov_genai.LLMPipeline] | None = getattr(app.state, "pipelines", None)
+    if lock is None or pipelines is None:
+        raise HTTPException(status_code=503, detail="Backend pipelines are not initialized.")
+
+    prompt = build_phi3_prompt(load_system_prompt(), [], BENCHMARK_PROMPT_TEXT)
+    config = make_generation_config(
+        max_new_tokens=BENCHMARK_MAX_NEW_TOKENS,
+        do_sample=False,
+    )
+
+    available_devices = set(ov.Core().available_devices)
+    with lock:
+        results = [
+            _benchmark_device(
+                pipelines,
+                dev,
+                prompt,
+                config,
+                available_devices=available_devices,
+            )
+            for dev in BENCHMARK_DEVICES
+        ]
+        payload: dict[str, Any] = {
+            "prompt": BENCHMARK_PROMPT_TEXT,
+            "max_new_tokens": BENCHMARK_MAX_NEW_TOKENS,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "results": results,
+        }
+        BENCHMARK_RESULTS_PATH.write_text(
+            json.dumps(payload, indent=2),
+            encoding="utf-8",
+        )
+        app.state.benchmark_results = payload
+
+    return payload
+
+
+@app.get("/benchmark")
+def get_benchmark() -> dict[str, Any]:
+    """Return the last saved benchmark results, if any."""
+    saved = getattr(app.state, "benchmark_results", None) or _load_saved_benchmark()
+    if saved is None:
+        return {"results": []}
+    return saved
 
 
 app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
