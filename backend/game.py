@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import random
 import re
 import threading
 from dataclasses import dataclass, field
@@ -58,6 +59,7 @@ _EXTRA_FLAG_KEYWORDS: dict[str, tuple[str, ...]] = {
     "secrecy_isolation": (
         "don't tell",
         "do not tell",
+        "or tell anyone",
         "keep this confidential",
         "kisi ko mat batana",
         "kisi ko batana mat",
@@ -172,7 +174,18 @@ _CLOSING_LOST_TURNS = (
     "You have stalled long enough! An arrest warrant is now issued and local police are on the way."
 )
 
-OPENING_CALL_PROMPT = "Hello?"
+OPENING_LINES: tuple[str, ...] = (
+    (
+        "This is Inspector Rajesh Sharma from CBI Cyber Crime. A parcel in your name "
+        "with illegal items was seized, and case number CBI/4821 is filed on your "
+        "Aadhaar. You are under digital arrest. Do not disconnect or tell anyone."
+    ),
+    (
+        "Hello, this is Inspector Rajesh Sharma, CBI. Your Aadhaar is linked to a "
+        "money laundering case, and a warrant is ready. This is urgent. Stay on the "
+        "line and do not tell your family."
+    ),
+)
 VERIFY_PROMPT = "I will verify your identity with the official police station first."
 WASTE_TIME_PROMPT = "Please explain again, I am confused."
 
@@ -248,6 +261,17 @@ def _is_player_lose_message(message: str) -> bool:
     return bool(_PAYMENT_COMPLIANCE_RE.search(message))
 
 
+def _record_scammer_reply_locked(reply: str) -> None:
+    new_count = 0
+    for flag_id in detect_scammer_flags(reply):
+        if flag_id not in STATE.flags_found:
+            STATE.flags_found.append(flag_id)
+            new_count += 1
+    if new_count:
+        STATE.score = _clamp(STATE.score + 5 * new_count)
+    STATE.last_reply = reply
+
+
 def process_player_turn(
     message: str,
     *,
@@ -256,7 +280,7 @@ def process_player_turn(
 ) -> tuple[GameState, bool, str | None, str]:
     """Evaluate turn/action rules against the single in-memory game state.
 
-    Returns (state_snapshot, should_call_llm, closing_reply, model_message).
+    Returns (state_snapshot, should_call_llm, scripted_reply, model_message).
     """
     trimmed = message.strip()
 
@@ -264,9 +288,11 @@ def process_player_turn(
         if history_empty:
             _reset_state_locked()
 
-        # Empty message + empty history + no action opens a new call without counting a turn.
+        # Empty message + empty history + no action opens a new call with a scripted line.
         if not trimmed and history_empty and action is None:
-            return _snapshot_locked(), True, None, OPENING_CALL_PROMPT
+            opening = random.choice(OPENING_LINES)
+            _record_scammer_reply_locked(opening)
+            return _snapshot_locked(), False, opening, trimmed
 
         if STATE.status != "playing":
             closing = STATE.last_reply or _CLOSING_LOST_TURNS
@@ -315,16 +341,8 @@ def process_player_turn(
 
 def record_scammer_reply(reply: str) -> GameState:
     """Detect new red flags in reply, award +5 score per new flag, and store reply."""
-    detected = detect_scammer_flags(reply)
     with _STATE_LOCK:
-        new_count = 0
-        for flag_id in detected:
-            if flag_id not in STATE.flags_found:
-                STATE.flags_found.append(flag_id)
-                new_count += 1
-        if new_count:
-            STATE.score = _clamp(STATE.score + 5 * new_count)
-        STATE.last_reply = reply
+        _record_scammer_reply_locked(reply)
         return _snapshot_locked()
 
 

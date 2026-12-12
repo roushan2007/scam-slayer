@@ -119,8 +119,11 @@ class DevicesResponse(BaseModel):
 
 
 SYSTEM_PROMPT_SUFFIX = (
-    "Never repeat a previous sentence. Always respond directly to what "
-    "the player just said or did, in 1-2 short sentences."
+    "Never repeat a previous sentence. You are Inspector Rajesh Sharma of the CBI. "
+    "Never say you don't know who is calling. Never use placeholders like YYYY or $XX. "
+    "You called the player about their Aadhaar, a seized parcel and a money laundering case. "
+    "Reply in 1-2 short sentences in plain English, push urgency, secrecy and fear, "
+    "and respond directly to the player's last words."
 )
 
 
@@ -151,16 +154,16 @@ def build_phi3_prompt(
 
 def make_generation_config(
     *,
-    max_new_tokens: int = 80,
+    max_new_tokens: int = 60,
     do_sample: bool = True,
 ) -> ov_genai.GenerationConfig:
     """Create the OpenVINO GenAI generation config for Phi-3 inference."""
     config = ov_genai.GenerationConfig()
     config.do_sample = do_sample
     if do_sample:
-        config.temperature = 0.8
+        config.temperature = 0.6
         config.top_p = 0.9
-    config.repetition_penalty = 1.15
+    config.repetition_penalty = 1.05
     config.max_new_tokens = max_new_tokens
     config.stop_strings = {"<|end|>", "<|user|>"}
     config.include_stop_str_in_output = False
