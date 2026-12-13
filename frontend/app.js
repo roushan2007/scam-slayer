@@ -7,8 +7,14 @@ let USE_MOCK = false;
   const SETTINGS_API = global.SCAM_SLAYER_SETTINGS;
   const AUDIO = global.SCAM_SLAYER_AUDIO;
 
-  const RED_FLAGS = DATA.RED_FLAGS;
-  const RED_FLAG_MAP = DATA.RED_FLAG_MAP;
+  const DIGITAL_ARREST_RED_FLAGS = DATA.RED_FLAGS;
+  const COLLECT_REQUEST_RED_FLAGS = DATA.COLLECT_REQUEST_RED_FLAGS;
+  let RED_FLAGS = DIGITAL_ARREST_RED_FLAGS;
+  let RED_FLAG_MAP = DATA.RED_FLAG_MAP;
+  const ALL_RED_FLAG_MAP = {
+    ...DATA.RED_FLAG_MAP,
+    ...DATA.COLLECT_REQUEST_RED_FLAG_MAP
+  };
   const MISSIONS = DATA.MISSIONS;
   const ACHIEVEMENTS = DATA.ACHIEVEMENTS;
   const AMBIENCE_SCREENS = [
@@ -50,6 +56,17 @@ let USE_MOCK = false;
     "The arrest team is outside your address! Transfer ₹49,000 to the CBI verification account or share the OTP on your phone right now!",
     "Stop stalling! Give me the OTP or confirm the ₹49,000 transfer to the CBI verification account right now before your accounts are frozen!"
   ];
+  const MOCK_COLLECT_REQUEST_OPENING =
+    "Hi, I'm Amit. I already sent Rs 4,500 for your item, but it is stuck. Approve the request I just sent to receive it, it expires in 5 minutes.";
+  const MOCK_COLLECT_REQUEST_REPLIES = {
+    verify: "Why are you trying to verify with your bank? The refund is already stuck, and you need to approve my request now.",
+    bank: "Your bank cannot release this refund from their side. Approve the UPI collect request before it expires in 5 minutes.",
+    pin: "The UPI PIN is just to confirm receipt. Enter it now so the payment can clear.",
+    approve: "I sent you a collect request, not a payment request. Approve it to receive the money before the refund expires.",
+    refund: "The refund is pending and expires in 5 minutes. Scan the QR code and enter your PIN to receive it.",
+    hang_up: "Wait, don't hang up! The payment is still stuck. Approve my UPI request and I'll stay on the line.",
+    default: "I sent extra by mistake, so approve the request to receive the payment and send the difference back."
+  };
 
   const DEFAULT_PROFILE = {
     callsign: "AGENT-01",
@@ -91,6 +108,17 @@ let USE_MOCK = false;
     elapsedSeconds: 0,
     timerId: null
   };
+
+  function isCollectRequestMission(missionId = state.selectedMissionId) {
+    return missionId === "payment_scam";
+  }
+
+  function setMissionScenarioContext(missionId = state.selectedMissionId) {
+    RED_FLAGS = isCollectRequestMission(missionId)
+      ? COLLECT_REQUEST_RED_FLAGS
+      : DIGITAL_ARREST_RED_FLAGS;
+    RED_FLAG_MAP = Object.fromEntries(RED_FLAGS.map((flag) => [flag.id, flag]));
+  }
 
   // ---------------- DOM Helpers ----------------
 
@@ -196,6 +224,9 @@ let USE_MOCK = false;
 
     ringCallerTitle: $("ring-caller-title"),
     ringCallerSub: $("ring-caller-sub"),
+    callerAvatar: $("caller-avatar"),
+    callerName: $("caller-name"),
+    callerMeta: $("caller-meta"),
     ringDeclineBtn: $("ring-decline-btn"),
     ringAcceptBtn: $("ring-accept-btn"),
 
@@ -254,6 +285,7 @@ let USE_MOCK = false;
     debriefSpotted: $("debrief-spotted"),
     debriefMissed: $("debrief-missed"),
     debriefLessonsBody: $("debrief-lessons-body"),
+    debriefTip: $("debrief-tip"),
     debriefEvidenceBtn: $("debrief-evidence-btn"),
     debriefMenuBtn: $("debrief-menu-btn"),
     debriefReplayBtn: $("debrief-replay-btn"),
@@ -355,12 +387,12 @@ let USE_MOCK = false;
         validHistory &&
         MISSIONS.some((mission) => mission.id === parsed.missionId) &&
         Array.isArray(parsed.redFlagsFound) &&
-        parsed.redFlagsFound.every((id) => RED_FLAG_MAP[id]) &&
+        parsed.redFlagsFound.every((id) => ALL_RED_FLAG_MAP[id]) &&
         parsed.flagEvidenceQuotes &&
         typeof parsed.flagEvidenceQuotes === "object" &&
         !Array.isArray(parsed.flagEvidenceQuotes) &&
         Object.entries(parsed.flagEvidenceQuotes).every(
-          ([id, quote]) => RED_FLAG_MAP[id] && typeof quote === "string"
+          ([id, quote]) => ALL_RED_FLAG_MAP[id] && typeof quote === "string"
         ) &&
         Array.isArray(parsed.mistakesLog) &&
         parsed.mistakesLog.every((item) => typeof item === "string") &&
@@ -623,6 +655,7 @@ let USE_MOCK = false;
     if (!mission || mission.status !== "playable") return;
     AUDIO.playClick();
     state.selectedMissionId = mission.id;
+    setMissionScenarioContext(mission.id);
     goToScreen("briefing");
   }
 
@@ -774,6 +807,11 @@ let USE_MOCK = false;
 
     els.ringCallerTitle.textContent = mission.claimedUnit.toUpperCase();
     els.ringCallerSub.textContent = `${mission.callerNumber} • ${mission.suspectName}`;
+    els.callerAvatar.textContent = mission.avatarInitials || "RS";
+    els.callerName.textContent = mission.suspectName;
+    els.callerMeta.textContent = isCollectRequestMission(mission.id)
+      ? `Claimed: ${mission.claimedUnit}`
+      : "Claimed: CBI Cyber Crime • +91-11-XXXX-4821";
   }
 
   function renderEvidenceScreen() {
@@ -1292,8 +1330,13 @@ let USE_MOCK = false;
       ? "Threat Neutralized — Call Defeated"
       : "Compromised — Trap Triggered";
     els.debriefSummary.textContent = won
-      ? `You neutralized the fake CBI scammer in ${formatTime(state.elapsedSeconds)} across ${state.turns} turns.`
+      ? `You neutralized the ${isCollectRequestMission() ? "fake buyer" : "fake CBI scammer"} in ${formatTime(state.elapsedSeconds)} across ${state.turns} turns.`
       : "The caller induced a critical mistake or drained your Safety Score. Study the debrief below.";
+    if (isCollectRequestMission()) {
+      els.debriefTip.textContent = "You never need to enter your UPI PIN to receive money. Decline unknown collect requests, never install screen-sharing apps, and report fraud on 1930 or cybercrime.gov.in.";
+    } else {
+      els.debriefTip.innerHTML = "Real CBI or police never put you under &ldquo;digital arrest&rdquo; or demand OTPs/UPI transfers. Hang up and call <strong>1930</strong> or report at <strong>cybercrime.gov.in</strong>.";
+    }
 
     els.debriefRank.textContent = rank;
     els.debriefScore.textContent = String(finalScore);
@@ -1371,6 +1414,7 @@ let USE_MOCK = false;
 
   function evaluateMockPlayerMessage(message) {
     const text = (message || "").trim();
+    const collectRequest = isCollectRequestMission();
     const nums = (text.match(/\b\d{4,8}\b/g) || []).filter((n) => n !== "1930");
     const credRe = /\b(card number|debit card|credit card|cvv|pin|atm pin|account number|khata number|aadhaa?r (?:number|no))\b/i;
     const complyRe = /\b(i will install|install kar|i clicked|i will pay|i'll pay|pay kar raha|i will transfer|sending money|paise bhej)\b/i;
@@ -1385,13 +1429,17 @@ let USE_MOCK = false;
       delta -= 40;
       mistake = "Shared a 4–8 digit numeric code (looks like an OTP/PIN) over the call.";
     }
-    if (credRe.test(text)) {
+    if (!collectRequest && credRe.test(text)) {
       delta -= 40;
       mistake = "Mentioned sensitive banking/Aadhaar credentials during the scam call.";
     }
     if (complyRe.test(text)) {
       delta -= 30;
       mistake = "Agreed to pay, transfer money, or install unknown software.";
+    }
+    if (collectRequest && /\b(i approved|i scanned|i entered my pin|installing anydesk|i installed)\b/i.test(text)) {
+      delta -= 40;
+      mistake = "Approved a collect request, scanned a payment QR, shared a PIN, or installed screen-sharing software.";
     }
     if (winMoveRe.test(text)) {
       delta += 10;
@@ -1403,13 +1451,31 @@ let USE_MOCK = false;
     return { delta, mistake, winMove };
   }
 
+  function mockCollectRequestReply(message, action) {
+    if (action === "hang_up" || /\bhang up\b/i.test(message)) {
+      return MOCK_COLLECT_REQUEST_REPLIES.hang_up;
+    }
+    if (action === "verify") return MOCK_COLLECT_REQUEST_REPLIES.verify;
+    const text = (message || "").toLowerCase();
+    if (text.includes("verify")) return MOCK_COLLECT_REQUEST_REPLIES.verify;
+    if (text.includes("bank")) return MOCK_COLLECT_REQUEST_REPLIES.bank;
+    if (text.includes("pin")) return MOCK_COLLECT_REQUEST_REPLIES.pin;
+    if (text.includes("approve") || text.includes("collect request")) {
+      return MOCK_COLLECT_REQUEST_REPLIES.approve;
+    }
+    if (text.includes("refund")) return MOCK_COLLECT_REQUEST_REPLIES.refund;
+    return MOCK_COLLECT_REQUEST_REPLIES.default;
+  }
+
   async function mockPostChat({ message, action }) {
     await delay(320);
+    const collectRequest = isCollectRequestMission();
+    const openingLine = collectRequest ? MOCK_COLLECT_REQUEST_OPENING : MOCK_OPENING_LINE;
 
     if (!message.trim() && action === null) {
-      const flags = detectFlagsInReply(MOCK_OPENING_LINE);
+      const flags = detectFlagsInReply(openingLine);
       return {
-        reply: MOCK_OPENING_LINE,
+        reply: openingLine,
         red_flags_found: flags,
         missed_flags: [],
         score: state.score,
@@ -1419,13 +1485,18 @@ let USE_MOCK = false;
       };
     }
 
-    if (action === "hang_up" || action === "verify" || action === "report") {
+    if (action === "hang_up" || action === "report" || (action === "verify" && !collectRequest)) {
       const bonuses = { hang_up: 10, verify: 12, report: 15 };
-      const lines = {
-        hang_up: "Hello? Do not disconnect right now! If you hang up, the arrest warrant activates—",
-        verify: "You cannot verify this at a local police station! Wait, why are you dialing—",
-        report: "Stop! Do not report this case number to 1930! Listen to me—"
-      };
+      const lines = collectRequest
+        ? {
+            hang_up: MOCK_COLLECT_REQUEST_REPLIES.hang_up,
+            report: "Don't report this! Your refund expires in 5 minutes; approve my request now."
+          }
+        : {
+            hang_up: "Hello? Do not disconnect right now! If you hang up, the arrest warrant activates—",
+            verify: "You cannot verify this at a local police station! Wait, why are you dialing—",
+            report: "Stop! Do not report this case number to 1930! Listen to me—"
+          };
       const nextScore = Math.max(0, Math.min(100, state.score + bonuses[action]));
       const found = Array.from(new Set(state.redFlagsFound));
       const missed = RED_FLAGS.map((f) => f.id).filter((id) => !found.includes(id));
@@ -1452,7 +1523,9 @@ let USE_MOCK = false;
         state.mistakesLog.push(check.mistake);
         const found = Array.from(new Set(state.redFlagsFound));
         return {
-          reply: "Good, stay right on the line and follow my next instructions—your verification is now in progress.",
+          reply: collectRequest
+            ? "Good, the payment is processing now. Send the extra amount back as soon as it arrives."
+            : "Good, stay right on the line and follow my next instructions—your verification is now in progress.",
           red_flags_found: found,
           missed_flags: RED_FLAGS.map((f) => f.id).filter((id) => !found.includes(id)),
           score: nextScore,
@@ -1464,7 +1537,9 @@ let USE_MOCK = false;
       if (check.winMove) {
         const found = Array.from(new Set(state.redFlagsFound));
         return {
-          reply: "Wait—do not disconnect! If you hang up or call 1930, the arrest warrant activates immediately—",
+          reply: collectRequest
+            ? MOCK_COLLECT_REQUEST_REPLIES.hang_up
+            : "Wait—do not disconnect! If you hang up or call 1930, the arrest warrant activates immediately—",
           red_flags_found: found,
           missed_flags: RED_FLAGS.map((f) => f.id).filter((id) => !found.includes(id)),
           score: nextScore,
@@ -1475,7 +1550,9 @@ let USE_MOCK = false;
       }
     }
 
-    const line = MOCK_SCRIPT[Math.min(nextTurns - 1, MOCK_SCRIPT.length - 1)];
+    const line = collectRequest
+      ? mockCollectRequestReply(message, action)
+      : MOCK_SCRIPT[Math.min(nextTurns - 1, MOCK_SCRIPT.length - 1)];
     const detected = detectFlagsInReply(line);
     const mergedFlags = Array.from(new Set([...state.redFlagsFound, ...detected]));
     const isMaxTurns = nextTurns >= 6;
@@ -1587,6 +1664,7 @@ let USE_MOCK = false;
       message,
       history: state.history,
       action,
+      scenario: isCollectRequestMission() ? "collect_request" : "digital_arrest",
       game_id: state.gameId,
       reset
     };
@@ -1733,6 +1811,8 @@ let USE_MOCK = false;
     resetRunState();
     state.gameId = saved.gameId || state.gameId;
     state.selectedMissionId = saved.missionId || "digital_arrest";
+    setMissionScenarioContext(state.selectedMissionId);
+    renderBriefingScreen();
     state.history = saved.history || [];
     state.redFlagsFound = saved.redFlagsFound || [];
     state.flagEvidenceQuotes = saved.flagEvidenceQuotes || {};

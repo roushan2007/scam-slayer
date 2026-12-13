@@ -1,0 +1,50 @@
+[
+  {
+    "id": "fake_buyer",
+    "label": "Unverified Buyer or Payment Support",
+    "keywords": ["buyer", "payment support", "support agent", "online buyer"],
+    "explanation": "A stranger claiming to be a buyer or payment-support agent may be impersonating someone to pressure you into a risky payment action."
+  },
+  {
+    "id": "stuck_payment",
+    "label": "Claim That Payment Is Stuck",
+    "keywords": ["payment is stuck", "payment stuck", "refund is pending", "refund pending"],
+    "explanation": "Claims that incoming money is stuck or pending are used to make you follow instructions quickly."
+  },
+  {
+    "id": "urgent_refund",
+    "label": "Short Refund Deadline",
+    "keywords": ["expires in 5 minutes", "expire in 5 minutes", "five minutes", "right now", "urgent"],
+    "explanation": "A short deadline is meant to stop you from pausing and checking the payment independently."
+  },
+  {
+    "id": "collect_request",
+    "label": "UPI Collect Request",
+    "keywords": ["upi collect request", "collect request", "approve the request", "approve my upi request"],
+    "explanation": "Approving a UPI collect request can authorize money to leave your account; it is not required to receive a payment."
+  },
+  {
+    "id": "qr_code_trick",
+    "label": "QR Code to Receive Money",
+    "keywords": ["scan the qr", "qr code", "scan this"],
+    "explanation": "Scanning a QR code and following payment prompts can send money instead of receiving it."
+  },
+  {
+    "id": "pin_harvest",
+    "label": "UPI PIN Requested to Receive Money",
+    "keywords": ["upi pin", "enter your pin", "pin to receive", "screen-sharing", "anydesk"],
+    "explanation": "Never enter a UPI PIN to receive money or share your screen with a stranger."
+  },
+  {
+    "id": "extra_payment",
+    "label": "Overpayment and Refund Demand",
+    "keywords": ["sent extra", "extra money", "send the difference", "send money back"],
+    "explanation": "A false overpayment claim can trick you into sending your own money to the scammer."
+  },
+  {
+    "id": "off_app_pressure",
+    "label": "Move Off-App or Install Screen Sharing",
+    "keywords": ["off the app", "screen-sharing app", "install anydesk", "install a screen"],
+    "explanation": "Moving to another app or installing screen-sharing software can let a scammer monitor or control your device."
+  }
+]

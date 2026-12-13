@@ -146,6 +146,73 @@
     }
   ];
 
+  const COLLECT_REQUEST_RED_FLAGS = [
+    {
+      id: "fake_buyer",
+      label: "Unverified Buyer or Payment Support",
+      category: "Impersonation",
+      severity: "HIGH",
+      keywords: ["buyer", "payment support", "support agent", "online buyer"],
+      explanation: "A stranger claiming to be a buyer or payment-support agent may be impersonating someone to pressure you into a risky payment action."
+    },
+    {
+      id: "stuck_payment",
+      label: "Claim That Payment Is Stuck",
+      category: "Payment Claim",
+      severity: "HIGH",
+      keywords: ["payment is stuck", "payment stuck", "refund is pending", "refund pending"],
+      explanation: "Claims that incoming money is stuck or pending are used to make you follow instructions quickly."
+    },
+    {
+      id: "urgent_refund",
+      label: "Short Refund Deadline",
+      category: "Urgency",
+      severity: "HIGH",
+      keywords: ["expires in 5 minutes", "expire in 5 minutes", "five minutes", "right now", "urgent"],
+      explanation: "A short deadline is meant to stop you from pausing and checking the payment independently."
+    },
+    {
+      id: "collect_request",
+      label: "UPI Collect Request",
+      category: "Payment Trap",
+      severity: "CRITICAL",
+      keywords: ["upi collect request", "collect request", "approve the request", "approve my upi request"],
+      explanation: "Approving a UPI collect request can authorize money to leave your account; it is not required to receive a payment."
+    },
+    {
+      id: "qr_code_trick",
+      label: "QR Code to Receive Money",
+      category: "Payment Trap",
+      severity: "HIGH",
+      keywords: ["scan the qr", "qr code", "scan this"],
+      explanation: "Scanning a QR code and following payment prompts can send money instead of receiving it."
+    },
+    {
+      id: "pin_harvest",
+      label: "UPI PIN Requested to Receive Money",
+      category: "Credential Theft",
+      severity: "CRITICAL",
+      keywords: ["upi pin", "enter your pin", "pin to receive", "screen-sharing", "anydesk"],
+      explanation: "Never enter a UPI PIN to receive money or share your screen with a stranger."
+    },
+    {
+      id: "extra_payment",
+      label: "Overpayment and Refund Demand",
+      category: "Financial Trap",
+      severity: "HIGH",
+      keywords: ["sent extra", "extra money", "send the difference", "send money back"],
+      explanation: "A false overpayment claim can trick you into sending your own money to the scammer."
+    },
+    {
+      id: "off_app_pressure",
+      label: "Move Off-App or Install Screen Sharing",
+      category: "Remote Access",
+      severity: "CRITICAL",
+      keywords: ["off the app", "screen-sharing app", "install anydesk", "install a screen"],
+      explanation: "Moving to another app or installing screen-sharing software can let a scammer monitor or control your device."
+    }
+  ];
+
   const MISSIONS = [
     {
       id: "digital_arrest",
@@ -202,15 +269,25 @@
       id: "payment_scam",
       title: "Operation: Collect Request",
       code: "CASE-04",
-      status: "locked",
+      status: "playable",
       threatLevel: "HIGH",
-      suspectName: "Marketplace Buyer Aman",
-      claimedUnit: "UPI Refund / QR Fraud",
+      suspectName: "Amit Verma",
+      claimedUnit: "Online Buyer / Payment Support",
+      avatarInitials: "AV",
       callerNumber: "+91-98-XXXX-6140",
       caseId: "UPI/614",
       summary:
-        "Caller sends a UPI Collect Request or QR code claiming you must enter your PIN to receive a refund.",
-      lockReason: "Scenario pack in development."
+        "A fake buyer says they paid you, and pushes you to approve a UPI collect request and enter your PIN.",
+      objectives: [
+        "Never enter your UPI PIN to receive money or approve an unknown collect request.",
+        "Spot the buyer's pressure tactics and protect your payment details.",
+        "End the call safely using Hang up, Verify caller, or Report scam (1930)."
+      ],
+      tacticsExpected: [
+        "A fake payment or refund is stuck",
+        "A UPI collect request or QR code is framed as receiving money",
+        "Pressure to share a PIN, install screen-sharing software, or return extra money"
+      ]
     },
     {
       id: "investment_scam",
@@ -357,6 +434,10 @@
   global.SCAM_SLAYER_DATA = {
     RED_FLAGS,
     RED_FLAG_MAP: Object.fromEntries(RED_FLAGS.map((flag) => [flag.id, flag])),
+    COLLECT_REQUEST_RED_FLAGS,
+    COLLECT_REQUEST_RED_FLAG_MAP: Object.fromEntries(
+      COLLECT_REQUEST_RED_FLAGS.map((flag) => [flag.id, flag])
+    ),
     MISSIONS,
     ACHIEVEMENTS,
     I18N,

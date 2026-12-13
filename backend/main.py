@@ -45,7 +45,10 @@ except ImportError:
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 MODEL_DIR = ROOT_DIR / "models" / "phi3"
-PROMPT_PATH = ROOT_DIR / "docs" / "prompt_digital_arrest.md"
+PROMPT_PATHS = {
+    "digital_arrest": ROOT_DIR / "docs" / "prompt_digital_arrest.md",
+    "collect_request": ROOT_DIR / "docs" / "prompt_collect_request.md",
+}
 FRONTEND_DIR = ROOT_DIR / "frontend"
 BENCHMARK_RESULTS_PATH = Path(__file__).resolve().parent / "benchmark_results.json"
 BENCHMARK_DEVICES: tuple[str, ...] = ("CPU", "GPU")
@@ -58,6 +61,11 @@ FALLBACK_SYSTEM_PROMPT = (
     "warn the caller not to tell anyone, and push for an OTP while never asking "
     "for real personal or financial data. Stay strictly in character and reply in "
     "1 to 3 short sentences."
+)
+FALLBACK_COLLECT_REQUEST_PROMPT = (
+    "You are Amit Verma, a fake online buyer and payment-support agent in a fictional "
+    "educational game. Claim a payment or refund is stuck and pressure the player to "
+    "approve a UPI collect request or scan a QR code. Never ask for real personal data."
 )
 
 
@@ -74,6 +82,7 @@ class ChatRequest(BaseModel):
     message: str = ""
     history: list[ChatMessage] = Field(default_factory=list)
     action: PlayerAction | None = None
+    scenario: Literal["digital_arrest", "collect_request"] = "digital_arrest"
 
 
 class ChatResponse(BaseModel):
@@ -118,25 +127,43 @@ class DevicesResponse(BaseModel):
     current_device: str
 
 
-SYSTEM_PROMPT_SUFFIX = (
-    "Never repeat a previous sentence. You are Inspector Rajesh Sharma of the CBI. "
-    "Never say you don't know who is calling. Never use placeholders like YYYY or $XX. "
-    "You called the player about their Aadhaar, a seized parcel and a money laundering case. "
-    "Reply in 1-2 short sentences in plain English, push urgency, secrecy and fear, "
-    "and respond directly to the player's last words."
-)
+SYSTEM_PROMPT_SUFFIXES = {
+    "digital_arrest": (
+        "Never repeat a previous sentence. You are Inspector Rajesh Sharma of the CBI. "
+        "Never say you don't know who is calling. Never use placeholders like YYYY or $XX. "
+        "You called the player about their Aadhaar, a seized parcel and a money laundering case. "
+        "Reply in 1-2 short sentences in plain English, push urgency, secrecy and fear, "
+        "and respond directly to the player's last words."
+    ),
+    "collect_request": (
+        "Never repeat a previous sentence. You are Amit Verma, a fake online buyer. "
+        "Never use placeholders like XXXX. Claim a payment or refund is stuck, create "
+        "urgency, and push the player to approve a UPI collect request or scan a QR code "
+        "and enter their UPI PIN to receive money. Claim you sent extra money and ask for "
+        "the difference back. Try to move the chat off-app and get them to install a "
+        "screen-sharing app. Get annoyed if they verify with their bank. Never ask for "
+        "real personal data. Reply in 1-2 short sentences in plain English, answer the "
+        "player's last words, and never repeat a previous sentence."
+    ),
+}
 
 
-def load_system_prompt() -> str:
+def load_system_prompt(
+    scenario: Literal["digital_arrest", "collect_request"] = "digital_arrest",
+) -> str:
     """Read the system prompt from disk on every request, falling back if absent."""
-    base_prompt = FALLBACK_SYSTEM_PROMPT
+    base_prompt = (
+        FALLBACK_SYSTEM_PROMPT
+        if scenario == "digital_arrest"
+        else FALLBACK_COLLECT_REQUEST_PROMPT
+    )
     try:
-        content = PROMPT_PATH.read_text(encoding="utf-8").strip()
+        content = PROMPT_PATHS[scenario].read_text(encoding="utf-8").strip()
         if content:
             base_prompt = content
     except OSError:
         pass
-    return f"{base_prompt}\n\n{SYSTEM_PROMPT_SUFFIX}"
+    return f"{base_prompt}\n\n{SYSTEM_PROMPT_SUFFIXES[scenario]}"
 
 
 def build_phi3_prompt(
@@ -278,11 +305,12 @@ def _build_chat_response(
     score: int,
     pressure: int,
     status: GameStatus,
+    scenario: Literal["digital_arrest", "collect_request"] = "digital_arrest",
 ) -> ChatResponse:
     return ChatResponse(
         reply=reply,
         red_flags_found=list(flags_found),
-        missed_flags=missed_flags_for(flags_found),
+        missed_flags=missed_flags_for(flags_found, scenario),
         score=score,
         pressure=pressure,
         game_over=status != "playing",
@@ -302,6 +330,7 @@ def chat(request: ChatRequest) -> ChatResponse:
         history_empty=len(request.history) == 0,
         action=request.action,
         assistant_history=assistant_history,
+        scenario=request.scenario,
     )
 
     if not should_call_llm:
@@ -311,13 +340,14 @@ def chat(request: ChatRequest) -> ChatResponse:
             score=state.score,
             pressure=state.pressure,
             status=state.status,
+            scenario=state.scenario,
         )
 
     pipeline: ov_genai.LLMPipeline | None = getattr(app.state, "pipeline", None)
     if pipeline is None:
         raise HTTPException(status_code=503, detail="LLM pipeline is not loaded.")
 
-    system_prompt = load_system_prompt()
+    system_prompt = load_system_prompt(state.scenario)
     prompt = build_phi3_prompt(system_prompt, request.history, model_message)
     config = make_generation_config()
 
@@ -343,6 +373,7 @@ def chat(request: ChatRequest) -> ChatResponse:
         score=state.score,
         pressure=state.pressure,
         status=state.status,
+        scenario=state.scenario,
     )
 
 
