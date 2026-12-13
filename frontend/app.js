@@ -117,6 +117,19 @@ let USE_MOCK = false;
 
     menuProfileRank: $("menu-profile-rank"),
     menuBestScore: $("menu-best-score"),
+    homeMissionGrid: $("home-missions-grid"),
+    homeMissionCount: $("home-mission-count"),
+    homeRedFlagCount: $("home-red-flag-count"),
+    homeScreenCount: $("home-screen-count"),
+    homeAchievementProgress: $("home-achievement-progress"),
+    homeAchievementBar: $("home-achievement-bar"),
+    homeWins: $("home-wins"),
+    homePlayed: $("home-played"),
+    homeTotalFlags: $("home-total-flags"),
+    homeCallsign: $("home-callsign-readout"),
+    homeDevice: $("home-device-readout"),
+    homeAiStatus: $("home-ai-status"),
+    homeAiDetail: $("home-ai-detail"),
     btnMenuNew: $("btn-menu-new"),
     btnMenuContinue: $("btn-menu-continue"),
 
@@ -500,6 +513,15 @@ let USE_MOCK = false;
     els.hudBestScore.textContent = String(p.bestScore);
     els.menuBestScore.textContent = `${p.bestScore} / 100`;
     els.menuProfileRank.textContent = rankLabel;
+    els.homeCallsign.textContent = p.callsign || "AGENT-01";
+    els.homeWins.textContent = String(p.wins);
+    els.homePlayed.textContent = String(p.gamesPlayed);
+    els.homeTotalFlags.textContent = String(p.totalFlagsSpotted);
+    const unlockedAchievements = Object.values(p.achievements || {}).filter(Boolean).length;
+    els.homeAchievementProgress.textContent = `${unlockedAchievements} / ${ACHIEVEMENTS.length}`;
+    els.homeAchievementBar.style.width = `${
+      ACHIEVEMENTS.length ? (unlockedAchievements / ACHIEVEMENTS.length) * 100 : 0
+    }%`;
 
     els.newgameCallsign.value = p.callsign || "AGENT-01";
     els.profileCallsignInput.value = p.callsign || "AGENT-01";
@@ -524,6 +546,86 @@ let USE_MOCK = false;
       : "No saved in-progress call";
   }
 
+  function syncHomeOverview() {
+    els.homeMissionCount.textContent = String(MISSIONS.length).padStart(2, "0");
+    els.homeRedFlagCount.textContent = String(RED_FLAGS.length).padStart(2, "0");
+    els.homeScreenCount.textContent = String(document.querySelectorAll(".screen[data-screen]").length).padStart(2, "0");
+  }
+
+  function setHomeEngineStatus(status, detail, tone) {
+    els.homeAiStatus.textContent = status;
+    els.homeAiDetail.textContent = detail;
+    els.homeAiStatus.dataset.status = tone;
+    els.modeBadge.textContent = tone === "demo" ? "DEMO MODE" : tone === "active" ? "AI ACTIVE" : "LOCAL AI";
+    els.modeBadge.dataset.status = tone;
+  }
+
+  function renderHomeMissionCards() {
+    els.homeMissionGrid.innerHTML = "";
+    MISSIONS.forEach((mission) => {
+      const playable = mission.status === "playable";
+      const card = document.createElement("article");
+      card.className = `home-mission-card ${playable ? "available" : "locked"}`;
+
+      const art = document.createElement("div");
+      art.className = "home-mission-art";
+      art.dataset.mission = mission.id;
+      art.setAttribute("aria-hidden", "true");
+      const missionImages = {
+        digital_arrest: "security-operations-center.jpg",
+        parcel_scam: "parcel-delivery.jpg",
+        fake_job: "remote-interview.jpg",
+        payment_scam: "online-payment.jpg",
+        investment_scam: "crypto-trading.jpg",
+      };
+      const image = document.createElement("img");
+      image.src = `assets/images/${missionImages[mission.id] || "security-operations-center.jpg"}`;
+      image.alt = "";
+      image.loading = "lazy";
+      image.decoding = "async";
+      image.addEventListener("error", () => art.classList.add("image-failed"), { once: true });
+      art.appendChild(image);
+      const artCode = document.createElement("span");
+      artCode.className = "mission-art-code";
+      artCode.textContent = mission.code;
+      art.appendChild(artCode);
+
+      const content = document.createElement("div");
+      content.className = "home-mission-content";
+      const status = document.createElement("span");
+      status.className = `home-mission-status ${playable ? "available" : "locked"}`;
+      status.textContent = playable ? "AVAILABLE" : "LOCKED";
+      const title = document.createElement("h3");
+      title.textContent = mission.title.replace(/^Operation:\s*/i, "");
+      const description = document.createElement("p");
+      description.textContent = mission.summary;
+      content.append(status, title, description);
+
+      card.append(art, content);
+      if (playable) {
+        const action = document.createElement("button");
+        action.type = "button";
+        action.className = "mission-card-action";
+        action.textContent = "Open case file";
+        action.addEventListener("click", () => selectMission(mission));
+        card.appendChild(action);
+      } else {
+        const lockedNote = document.createElement("span");
+        lockedNote.className = "home-mission-lock-note";
+        lockedNote.textContent = "Scenario unavailable";
+        card.appendChild(lockedNote);
+      }
+      els.homeMissionGrid.appendChild(card);
+    });
+  }
+
+  function selectMission(mission) {
+    if (!mission || mission.status !== "playable") return;
+    AUDIO.playClick();
+    state.selectedMissionId = mission.id;
+    goToScreen("briefing");
+  }
+
   // ---------------- Screen Router ----------------
 
   function goToScreen(screenName) {
@@ -542,6 +644,22 @@ let USE_MOCK = false;
     state.currentScreen = screenName;
     document.querySelectorAll(".screen[data-screen]").forEach((el) => {
       el.classList.toggle("screen-active", el.dataset.screen === screenName);
+    });
+    const navTarget =
+      screenName === "menu"
+        ? "home"
+        : ["missions", "briefing", "ringing", "call", "evidence", "debrief"].includes(screenName)
+          ? "missions"
+          : screenName === "profile"
+            ? "profile"
+            : screenName.startsWith("settings-")
+              ? "settings"
+              : null;
+    document.querySelectorAll(".home-nav-link").forEach((link) => {
+      const active = link.dataset.homeTarget === navTarget;
+      link.classList.toggle("active", active);
+      if (active) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
     });
 
     if (screenName !== "call") {
@@ -624,11 +742,7 @@ let USE_MOCK = false;
         btn.className = "btn-game btn-cyan";
         btn.type = "button";
         btn.textContent = "Select & View Briefing";
-        btn.addEventListener("click", () => {
-          AUDIO.playClick();
-          state.selectedMissionId = m.id;
-          goToScreen("briefing");
-        });
+        btn.addEventListener("click", () => selectMission(m));
         card.appendChild(btn);
       } else {
         const note = document.createElement("div");
@@ -938,9 +1052,9 @@ let USE_MOCK = false;
   function updateStatsStrip(stats) {
     if (!stats) return;
     if (USE_MOCK) {
-      els.statDevice.textContent = "Intel Core Ultra (measured)";
-      els.statTps.textContent = "14.0";
-      els.statLatency.textContent = "132 ms";
+      els.statDevice.textContent = "Scripted demo";
+      els.statTps.textContent = "--";
+      els.statLatency.textContent = "--";
       return;
     }
     els.statDevice.textContent = stats.device || "--";
@@ -1384,17 +1498,30 @@ let USE_MOCK = false;
   let backendCheckPromise = null;
 
   function syncModeUI(statsData = null) {
-    els.modeBadge.textContent = USE_MOCK
-      ? "DEMO MODE (scripted). Full on-device AI runs offline on Intel OpenVINO."
-      : "OPENVINO";
     if (USE_MOCK) {
-      updateStatsStrip({
-        device: "Intel Core Ultra (measured)",
-        tokens_per_sec: 14.0,
-        latency_ms: 132
-      });
+      setHomeEngineStatus(
+        "DEMO MODE (SCRIPTED)",
+        "The local AI backend is unavailable. This investigation uses the scripted demo.",
+        "demo"
+      );
+      els.homeDevice.textContent = "SCRIPTED DEMO";
+      updateStatsStrip({ device: "Scripted demo" });
     } else if (statsData) {
+      const device = statsData.device || "LOCAL DEVICE";
+      setHomeEngineStatus(
+        "ON-DEVICE AI ACTIVE",
+        `Intel OpenVINO · ${device} · inference runs locally on this device.`,
+        "active"
+      );
+      els.homeDevice.textContent = device;
       updateStatsStrip(statsData);
+    } else {
+      setHomeEngineStatus(
+        "LOCAL AI READY",
+        "The local backend responded. Device and inference measurements are unavailable.",
+        "active"
+      );
+      els.homeDevice.textContent = "LOCAL DEVICE";
     }
   }
 
@@ -1423,20 +1550,34 @@ let USE_MOCK = false;
   async function fetchStats() {
     if (backendCheckPromise) await backendCheckPromise;
     if (USE_MOCK) {
-      updateStatsStrip({
-        device: "Intel Core Ultra (measured)",
-        tokens_per_sec: 14.0,
-        latency_ms: 132
-      });
+      setHomeEngineStatus(
+        "DEMO MODE (SCRIPTED)",
+        "The local AI backend is unavailable. This investigation uses the scripted demo.",
+        "demo"
+      );
+      updateStatsStrip({ device: "Scripted demo" });
+      els.homeDevice.textContent = "SCRIPTED DEMO";
       return;
     }
     try {
       const res = await fetch("/stats");
-      if (!res.ok) return;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       updateStatsStrip(data);
+      const device = data.device || "LOCAL DEVICE";
+      setHomeEngineStatus(
+        "ON-DEVICE AI ACTIVE",
+        `Intel OpenVINO · ${device} · inference runs locally on this device.`,
+        "active"
+      );
+      els.homeDevice.textContent = device;
     } catch {
-      // Keep last known stats
+      setHomeEngineStatus(
+        "LOCAL AI UNAVAILABLE",
+        "The local backend did not respond. Start the backend before launching an investigation.",
+        "offline"
+      );
+      els.homeDevice.textContent = "OFFLINE";
     }
   }
 
@@ -1534,6 +1675,13 @@ let USE_MOCK = false;
       await fetchStats();
     } catch (err) {
       appendChatMessage("system", `Connection error: ${err.message}`);
+      if (!USE_MOCK) {
+        setHomeEngineStatus(
+          "LOCAL AI CONNECTION ERROR",
+          "The last investigation request failed. Check the local backend before continuing.",
+          "offline"
+        );
+      }
     } finally {
       els.typingIndicator.classList.add("hidden");
       state.inFlight = false;
@@ -1716,6 +1864,11 @@ let USE_MOCK = false;
     els.briefingLaunchBtn.addEventListener("click", () => {
       AUDIO.ensureContext();
       AUDIO.playClick();
+      if (!state.profile.rulesAccepted && state.settings.gameplay.tutorial) {
+        state.pendingAfterRules = "ringing";
+        goToScreen("rules");
+        return;
+      }
       goToScreen("ringing");
     });
 
@@ -1949,6 +2102,15 @@ let USE_MOCK = false;
   }
 
   (function init() {
+    setHomeEngineStatus(
+      USE_MOCK ? "DEMO MODE (SCRIPTED)" : "CHECKING LOCAL ENGINE",
+      USE_MOCK
+        ? "The local AI backend is unavailable. This investigation uses the scripted demo."
+        : "Checking whether the local OpenVINO service is ready…",
+      USE_MOCK ? "demo" : "checking"
+    );
+    syncHomeOverview();
+    renderHomeMissionCards();
     syncSettingsControls();
     syncProfileUI();
     syncContinueButton();

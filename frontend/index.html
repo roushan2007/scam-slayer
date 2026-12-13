@@ -19,7 +19,7 @@
       <div class="brand">
         <span class="brand-dot" aria-hidden="true"></span>
         <span class="brand-title">SCAM SLAYER</span>
-        <span id="mode-badge" class="mode-badge">MOCK</span>
+        <span id="mode-badge" class="mode-badge">CHECKING</span>
         <span id="hud-agent-badge" class="agent-badge">AGENT-01</span>
       </div>
 
@@ -68,80 +68,82 @@
 
     <!-- SCREEN 2: MAIN MENU -->
     <section id="screen-menu" class="screen" data-screen="menu">
-      <div class="menu-layout">
-        <div class="menu-hero glass-panel">
-          <div class="hero-kicker">CYBER CRIME INVESTIGATION TASKFORCE</div>
-          <h1 class="hero-title">SCAM SLAYER</h1>
-          <p class="hero-subtitle" data-i18n="menuSubtitle">
-            Offline AI cybercrime training simulator. Interrogate live scam calls, extract forensic red flags, and neutralize psychological pressure.
-          </p>
+      <div class="home-dashboard">
+        <nav class="home-nav" aria-label="Main navigation">
+          <div class="home-nav-brand"><span class="brand-dot" aria-hidden="true"></span>SCAM SLAYER</div>
+          <div class="home-nav-links">
+            <button class="home-nav-link" type="button" data-goto="menu" data-home-target="home">Home</button>
+            <button class="home-nav-link" type="button" data-goto="missions" data-home-target="missions">Missions</button>
+            <button class="home-nav-link" type="button" data-goto="profile" data-home-target="profile">Profile</button>
+            <button class="home-nav-link" type="button" data-goto="settings-audio" data-home-target="settings">Settings</button>
+          </div>
+        </nav>
 
-          <div class="hero-metrics">
-            <div class="metric-tile">
-              <span class="metric-label">CLEARANCE RANK</span>
-              <span id="menu-profile-rank" class="metric-val">ROOKIE</span>
-            </div>
-            <div class="metric-tile">
-              <span class="metric-label">HIGHEST SCORE</span>
-              <span id="menu-best-score" class="metric-val">0 / 100</span>
-            </div>
-            <div class="metric-tile">
-              <span class="metric-label">ACTIVE CASE</span>
-              <span class="metric-val">DIGITAL ARREST</span>
+        <section class="home-hero" aria-labelledby="home-hero-title">
+          <div class="home-hero-art" aria-hidden="true">
+            <img class="home-hero-photo" src="assets/images/security-operations-center.jpg" alt="" fetchpriority="high" />
+            <div class="hero-orbit hero-orbit-one"></div>
+            <div class="hero-orbit hero-orbit-two"></div>
+            <div class="hero-monitor hero-monitor-main"></div>
+            <div class="hero-monitor hero-monitor-side"></div>
+            <div class="hero-scanline"></div>
+          </div>
+          <div class="home-hero-copy">
+            <div class="hero-kicker">CYBER CRIME INVESTIGATION TASKFORCE</div>
+            <p class="hero-eyebrow">THREAT RESPONSE SIMULATOR <span>·</span> CASE-01 READY</p>
+            <h1 id="home-hero-title" class="home-hero-title">THINK SMART.<br />DETECT SCAMS.<br /><span>STAY SAFE.</span></h1>
+            <p class="home-hero-description">Enter the world of cyber investigations. Identify suspicious activity, collect digital evidence, and stop online scams.</p>
+            <div class="home-primary-actions">
+              <button id="btn-menu-new" class="btn-game btn-primary-glow" type="button" data-i18n="newGame">New Game</button>
+              <button id="btn-menu-continue" class="btn-game btn-cyan" type="button" data-i18n="continueGame">Continue Game</button>
             </div>
           </div>
+          <aside class="home-hero-console" aria-label="Local AI system status">
+            <div class="console-topline"><span class="console-pulse"></span> SYSTEM MONITOR</div>
+            <div id="home-ai-status" class="home-ai-status">CHECKING LOCAL ENGINE</div>
+            <div id="home-ai-detail" class="console-detail">Connecting to the local inference service…</div>
+            <div class="console-rule"></div>
+            <div class="console-readout"><span>INFERENCE DEVICE</span><strong id="home-device-readout">--</strong></div>
+            <div class="console-readout"><span>ACTIVE PROFILE</span><strong id="home-callsign-readout">AGENT-01</strong></div>
+          </aside>
+        </section>
 
-          <div class="menu-primary-actions">
-            <button id="btn-menu-new" class="btn-game btn-primary-glow" type="button" data-i18n="newGame">
-              New Game
-            </button>
-            <button id="btn-menu-continue" class="btn-game btn-cyan" type="button" data-i18n="continueGame">
-              Continue Game
-            </button>
-          </div>
-        </div>
+        <section class="home-overview" aria-label="Investigation overview">
+          <article class="overview-card"><span class="overview-index">01 / OPERATIONS</span><strong id="home-mission-count">05</strong><span>MISSIONS</span></article>
+          <article class="overview-card"><span class="overview-index">02 / DETECTION</span><strong id="home-red-flag-count">08</strong><span>RED FLAGS</span></article>
+          <article class="overview-card"><span class="overview-index">03 / SYSTEM</span><strong id="home-screen-count">20</strong><span>GAME SCREENS</span></article>
+        </section>
 
-        <div class="menu-rail glass-panel">
-          <div class="rail-header">OPERATIONS CONSOLE</div>
-          <div class="menu-grid-buttons">
-            <button class="menu-tile-btn" type="button" data-goto="missions">
-              <span class="tile-tag">01</span>
-              <span class="tile-text" data-i18n="missionSelect">Mission Selection</span>
-            </button>
-            <button class="menu-tile-btn" type="button" data-goto="evidence">
-              <span class="tile-tag">02</span>
-              <span class="tile-text" data-i18n="evidenceBoard">Evidence Board</span>
-            </button>
-            <button class="menu-tile-btn" type="button" data-goto="how-to-play">
-              <span class="tile-tag">03</span>
-              <span class="tile-text" data-i18n="howToPlay">How to Play</span>
-            </button>
-            <button class="menu-tile-btn" type="button" data-goto="rules">
-              <span class="tile-tag">04</span>
-              <span class="tile-text" data-i18n="rules">Rules &amp; Regulations</span>
-            </button>
-            <button class="menu-tile-btn" type="button" data-goto="settings-audio">
-              <span class="tile-tag">05</span>
-              <span class="tile-text" data-i18n="settings">Settings</span>
-            </button>
-            <button class="menu-tile-btn" type="button" data-goto="settings-language">
-              <span class="tile-tag">06</span>
-              <span class="tile-text">Language</span>
-            </button>
-            <button class="menu-tile-btn" type="button" data-goto="achievements">
-              <span class="tile-tag">07</span>
-              <span class="tile-text" data-i18n="achievements">Achievements</span>
-            </button>
-            <button class="menu-tile-btn" type="button" data-goto="profile">
-              <span class="tile-tag">08</span>
-              <span class="tile-text" data-i18n="profile">Player Profile</span>
-            </button>
-            <button class="menu-tile-btn span-2" type="button" data-goto="credits">
-              <span class="tile-tag">09</span>
-              <span class="tile-text" data-i18n="credits">Credits &amp; Helpline</span>
-            </button>
+        <section class="home-section" aria-labelledby="home-missions-title">
+          <div class="home-section-heading">
+            <div><p class="section-kicker">ACTIVE CASE FILES</p><h2 id="home-missions-title">Mission operations</h2></div>
+            <button class="home-text-link" type="button" data-goto="missions">View mission board <span aria-hidden="true">→</span></button>
           </div>
-        </div>
+          <div id="home-missions-grid" class="home-missions-grid"></div>
+        </section>
+
+        <section class="home-record-grid" aria-label="Player investigation record">
+          <article class="record-panel">
+            <div class="record-heading"><div><p class="section-kicker">PLAYER INVESTIGATION RECORD</p><h2>Player rank</h2></div><span class="record-icon" aria-hidden="true">ID</span></div>
+            <div class="rank-record"><div><span class="record-label">CURRENT CLEARANCE</span><strong id="menu-profile-rank">ROOKIE</strong></div><div class="record-score"><span class="record-label">BEST SAFETY SCORE</span><strong id="menu-best-score">0 / 100</strong></div></div>
+            <div class="achievement-progress"><div><span>ACHIEVEMENTS</span><strong id="home-achievement-progress">0 / 8</strong></div><div class="progress-track"><span id="home-achievement-bar"></span></div></div>
+          </article>
+          <article class="record-panel safety-record">
+            <div class="record-heading"><div><p class="section-kicker">CYBER SAFETY RECORD</p><h2>Field report</h2></div><span class="record-icon" aria-hidden="true">LOG</span></div>
+            <div class="safety-stats"><div><strong id="home-wins">0</strong><span>MISSIONS WON</span></div><div><strong id="home-played">0</strong><span>MISSIONS PLAYED</span></div><div><strong id="home-total-flags">0</strong><span>FLAGS IDENTIFIED</span></div></div>
+          </article>
+          <article class="record-panel quick-access-panel">
+            <div class="record-heading"><div><p class="section-kicker">FIELD REFERENCE</p><h2>Quick access</h2></div></div>
+            <div class="quick-access-grid">
+              <button type="button" data-goto="how-to-play">How to play <span aria-hidden="true">↗</span></button>
+              <button type="button" data-goto="rules">Rules &amp; regulations <span aria-hidden="true">↗</span></button>
+              <button type="button" data-goto="achievements">Achievements <span aria-hidden="true">↗</span></button>
+              <button type="button" data-goto="credits">Credits <span aria-hidden="true">↗</span></button>
+            </div>
+          </article>
+        </section>
+
+        <footer class="home-footer"><span>SCAM SLAYER</span><span>CYBER AWARENESS SIMULATOR</span><span>LOCAL FIRST · PLAYER DATA STAYS ON THIS DEVICE</span></footer>
       </div>
     </section>
 

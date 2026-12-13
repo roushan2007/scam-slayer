@@ -1,0 +1,18 @@
+Homepage and mission photography
+
+All photos below are from Pexels and are identified on their source pages as free
+to use under the Pexels License. The project stores local copies so the interface
+does not require a runtime request to Pexels.
+
+- security-operations-center.jpg — Tima Miroshnichenko
+  https://www.pexels.com/photo/people-using-computers-5380597/
+- parcel-delivery.jpg — Kindel Media
+  https://www.pexels.com/photo/man-holding-a-parcel-and-looking-at-his-cellphone-6868450/
+- remote-interview.jpg — Kampus Production
+  https://www.pexels.com/photo/people-doing-online-job-interview-8636626/
+- online-payment.jpg — cottonbro studio
+  https://www.pexels.com/photo/laptop-with-cyber-security-text-on-the-screen-5483240/
+- crypto-trading.jpg — Pexels photo 14751274
+  https://www.pexels.com/photo/14751274/
+
+License: https://www.pexels.com/license/
