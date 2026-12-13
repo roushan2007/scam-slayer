@@ -182,7 +182,7 @@
       caseId: "FEDX/901",
       summary:
         "Fake customs call claiming a parcel in your name containing illegal items was intercepted at Mumbai Airport.",
-      lockReason: "Locked — Backend AI prompt & red-flag pack not yet implemented."
+      lockReason: "Scenario pack in development."
     },
     {
       id: "fake_job",
@@ -196,7 +196,7 @@
       caseId: "JOB/337",
       summary:
         "Prepaid task & fake remote job offer luring victims into depositing money to unlock higher commission tiers.",
-      lockReason: "Locked — Backend AI prompt & red-flag pack not yet implemented."
+      lockReason: "Scenario pack in development."
     },
     {
       id: "payment_scam",
@@ -210,7 +210,7 @@
       caseId: "UPI/614",
       summary:
         "Caller sends a UPI Collect Request or QR code claiming you must enter your PIN to receive a refund.",
-      lockReason: "Locked — Backend AI prompt & red-flag pack not yet implemented."
+      lockReason: "Scenario pack in development."
     },
     {
       id: "investment_scam",
@@ -224,7 +224,7 @@
       caseId: "SEBI/772",
       summary:
         "Guaranteed-return stock & IPO group scam pressuring victims to wire funds into unverified mule accounts.",
-      lockReason: "Locked — Backend AI prompt & red-flag pack not yet implemented."
+      lockReason: "Scenario pack in development."
     }
   ];
 

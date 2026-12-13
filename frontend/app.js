@@ -611,7 +611,7 @@ let USE_MOCK = false;
           <div class="mission-top-row">
             <span class="mission-code">${escapeHtml(m.code)} &bull; ${escapeHtml(m.threatLevel)}</span>
             <span class="status-badge ${playable ? "status-playable" : "status-locked"}">${
-              playable ? "PLAYABLE" : "LOCKED"
+              playable ? "PLAYABLE" : "COMING SOON"
             }</span>
           </div>
           <h3>${escapeHtml(m.title)}</h3>
@@ -633,7 +633,7 @@ let USE_MOCK = false;
       } else {
         const note = document.createElement("div");
         note.className = "lock-reason";
-        note.textContent = m.lockReason || "Locked — scenario in development.";
+        note.textContent = m.lockReason || "Scenario pack in development.";
         card.appendChild(note);
       }
 

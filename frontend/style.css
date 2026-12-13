@@ -921,7 +921,7 @@ body.reduced-motion *::after {
 .lock-reason {
   font-family: var(--font-mono);
   font-size: 0.74rem;
-  color: #fca5a5;
+  color: #7C8DB5;
 }
 
 /* RULES & HOW TO PLAY */
