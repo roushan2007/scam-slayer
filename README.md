@@ -45,15 +45,18 @@ You pick up a call from "Inspector Rajesh Sharma". He is an AI scammer, so every
 
 ## Benchmarks
 
-Measured on: [laptop model, Intel Core Ultra ___, RAM ___ GB]
+Measured on: HP 15 laptop, Intel Core Ultra 5 125H, 24 GB RAM, Windows 11.
+Model: Phi-3-mini-4k-instruct (int4) through OpenVINO GenAI. Same prompt ("Who are you?"), 64 new tokens, one warm-up run before timing. Average of 2 runs.
 
-| Device | Tokens per second | Reply latency (ms) |
-|--------|-------------------|--------------------|
-| CPU    |                   |                    |
-| GPU    |                   |                    |
-| NPU    |                   |                    |
+| Device | Tokens per second | Reply latency (ms) | Time to first token (ms) |
+|--------|-------------------|--------------------|--------------------------|
+| CPU    | 11.3              | 6025               | 424                      |
+| GPU    | 14.0              | 4634               | 132                      |
+| NPU    | n/a               | n/a                | n/a                      |
 
-The game shows the live device, tokens per second and latency in the top bar.
+Reply latency is the total time to generate 64 tokens. The GPU starts replying about 3x faster than the CPU and finishes about 1.3x faster. The NPU is detected by OpenVINO, but this int4 Phi-3 model does not compile for it, so the game runs on the GPU by default.
+
+The game shows the live device, tokens per second and latency in the top bar. You can reproduce these numbers with `POST /benchmark` (results are saved in `backend/benchmark_results.json`).
 
 ## How it works
 
